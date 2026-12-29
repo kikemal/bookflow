@@ -1,0 +1,87 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  createBrowserSupabaseClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
+
+export function LoginForm() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const configured = isSupabaseConfigured();
+  const router = useRouter();
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const supabase = createBrowserSupabaseClient();
+    if (!supabase) {
+      setMessage(
+        "Supabase Auth is not configured yet. Add the public project URL and anon key.",
+      );
+      return;
+    }
+
+    setPending(true);
+    setMessage(null);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    setPending(false);
+
+    if (error) {
+      setMessage("Sign-in failed. Check the email and password.");
+      return;
+    }
+
+    router.push("/account");
+  }
+
+  return (
+    <form className="mt-6 space-y-4" onSubmit={onSubmit}>
+      {!configured ? (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          Authentication is waiting for a Supabase project. Placeholder environment
+          values are not enough to sign in.
+        </p>
+      ) : null}
+      <label className="block text-sm font-medium text-zinc-800 dark:text-zinc-200">
+        Email
+        <input
+          className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          type="email"
+          name="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
+        />
+      </label>
+      <label className="block text-sm font-medium text-zinc-800 dark:text-zinc-200">
+        Password
+        <input
+          className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          required
+        />
+      </label>
+      <button
+        className="w-full rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-950"
+        type="submit"
+        disabled={pending}
+      >
+        {pending ? "Signing in..." : "Sign in"}
+      </button>
+      {message ? (
+        <p className="text-sm text-zinc-700 dark:text-zinc-300" role="status">
+          {message}
+        </p>
+      ) : null}
+    </form>
+  );
+}

@@ -1,0 +1,211 @@
+# BookFlow — REST API Specification
+
+**Base path:** `/api/v1`  
+**Backend:** Express + TypeScript  
+**Authentication:** Supabase Auth access token, verified by Express middleware. Guest booking access uses a high-entropy token flow.
+
+All routes must validate input server-side. The frontend must never be trusted to supply authoritative owner, business, role, price, duration, payment state, or booking status.
+
+## 1. Conventions
+
+Success responses use JSON. Errors use a consistent structure:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Please check the submitted information.",
+    "details": [],
+    "requestId": "uuid"
+  }
+}
+```
+
+Do not expose stack traces, SQL errors, tokens, or secrets.
+
+## 2. Public routes
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/businesses` | Browse active businesses |
+| GET | `/businesses/:slug` | Business public profile |
+| GET | `/businesses/:slug/services` | Active services for a business |
+| POST | `/bookings` | Create guest or signed-in customer booking |
+| POST | `/guest-bookings/access` | Exchange guest access token for limited booking access |
+
+### Create booking — `POST /bookings`
+
+Request:
+```json
+{
+  "businessSlug": "sparkle-clean",
+  "serviceId": "uuid",
+  "preferredStartAt": "2027-01-15T08:00:00+03:00",
+  "customer": {
+    "fullName": "Example Customer",
+    "phone": "+251...",
+    "email": "optional@example.com"
+  },
+  "serviceAddress": "Customer-provided address",
+  "instructions": "Optional access notes"
+}
+```
+
+Server behavior:
+- Resolve business and active service.
+- Derive price, currency, service name, and duration from the database.
+- Validate required fields and allowed booking window.
+- Convert submitted local/offset timestamp to UTC.
+- Create customer identity or associate authenticated customer.
+- Store a pending booking and immutable snapshots.
+- Do not assign cleaner at creation.
+- For guest booking, issue a high-entropy access token and store only its hash.
+
+Response `201`:
+```json
+{
+  "booking": {
+    "id": "uuid",
+    "status": "pending",
+    "serviceName": "Home cleaning",
+    "preferredStartAt": "2027-01-15T05:00:00.000Z",
+    "priceMinor": 120000,
+    "currency": "ETB"
+  },
+  "guestAccessToken": "returned-once-for-guest-only"
+}
+```
+The example currency is illustrative only; actual currency is configured per business. Do not expose the raw guest token in logs.
+
+## 3. Customer routes
+
+Require customer authentication unless explicitly using guest-token access.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/customer/bookings` | List signed-in customer's bookings |
+| GET | `/customer/bookings/:bookingId` | Get own booking |
+| POST | `/customer/bookings/:bookingId/cancel` | Cancel pending booking |
+| POST | `/customer/bookings/:bookingId/cancellation-requests` | Request cancellation of confirmed booking |
+
+Customer cancellation rules:
+- Pending booking: may cancel directly.
+- Confirmed booking: create cancellation request; do not immediately change booking status.
+- Completed/rejected/cancelled booking: cancellation is not allowed.
+- Confirm ownership on every request.
+
+## 4. Owner routes
+
+Require authenticated owner role and derive business ID from verified server-side identity, not request body.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/owner/business` | Get owner's business |
+| PATCH | `/owner/business` | Update business profile |
+| GET | `/owner/services` | List services |
+| POST | `/owner/services` | Create service |
+| PATCH | `/owner/services/:serviceId` | Update service |
+| POST | `/owner/services/:serviceId/deactivate` | Deactivate service |
+| GET | `/owner/cleaners` | List cleaners |
+| POST | `/owner/cleaners` | Add cleaner |
+| PATCH | `/owner/cleaners/:cleanerId` | Update cleaner |
+| POST | `/owner/cleaners/:cleanerId/deactivate` | Deactivate cleaner |
+| GET | `/owner/bookings` | List business bookings |
+| GET | `/owner/bookings/:bookingId` | Booking detail |
+| POST | `/owner/bookings/:bookingId/approve` | Approve and assign cleaner |
+| POST | `/owner/bookings/:bookingId/reject` | Reject pending request |
+| POST | `/owner/bookings/:bookingId/cancel` | Owner cancels booking |
+| POST | `/owner/bookings/:bookingId/cancellation-decision` | Approve/reject cancellation request |
+| POST | `/owner/bookings/:bookingId/payment` | Record offline payment |
+| GET | `/owner/summary` | Basic operational/payment summary |
+
+### Approve booking
+
+`POST /owner/bookings/:bookingId/approve`
+
+```json
+{
+  "cleanerId": "uuid",
+  "scheduledStartAt": "2027-01-15T05:00:00.000Z"
+}
+```
+
+Server must:
+- Verify booking belongs to owner's business and is pending.
+- Verify cleaner belongs to same business and is active.
+- Validate business hours, cleaner working hours, unavailability, and booking duration.
+- Derive end time from the booking's duration snapshot.
+- Recheck overlap inside a transaction/concurrency-safe operation.
+- Assign cleaner and set booking `confirmed`.
+- Write status history.
+- Return `409 SCHEDULE_CONFLICT` if the cleaner is no longer available.
+
+### Reject booking
+
+`POST /owner/bookings/:bookingId/reject`
+
+```json
+{ "reason": "Optional explanation" }
+```
+
+Only pending bookings can be rejected.
+
+### Record payment
+
+`POST /owner/bookings/:bookingId/payment`
+
+```json
+{
+  "status": "paid",
+  "amountMinor": 120000,
+  "method": "cash",
+  "paidAt": "2027-01-15T08:30:00.000Z"
+}
+```
+
+Validate amount and currency against booking snapshot/business policy. Do not accept payment gateway tokens. MVP supports offline recording only.
+
+## 5. Cleaner routes
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/cleaner/jobs` | List current cleaner's assignments |
+| GET | `/cleaner/jobs/:bookingId` | Assigned job detail |
+| POST | `/cleaner/jobs/:bookingId/start` | Mark confirmed job in progress |
+| POST | `/cleaner/jobs/:bookingId/complete` | Mark in-progress job completed |
+
+The cleaner identity must map to the cleaner record on the server. A cleaner cannot access another cleaner's assignments.
+
+## 6. Health and operational routes
+
+- `GET /health` — process liveness.
+- Optional `GET /ready` — readiness check without leaking infrastructure secrets.
+
+## 7. Status codes
+
+- `200` success.
+- `201` created.
+- `400` malformed request.
+- `401` unauthenticated.
+- `403` unauthorized role/resource.
+- `404` resource not found or intentionally concealed across tenants.
+- `409` invalid state transition or schedule conflict.
+- `413` payload too large.
+- `422` semantic validation failure.
+- `429` rate limited.
+- `500` unexpected internal error.
+
+## 8. Required middleware
+
+- Request ID.
+- JSON/body size limits.
+- Supabase JWT verification.
+- Role and business-scope authorization.
+- Zod (or equivalent) request validation.
+- Rate limiting for public booking and guest access endpoints.
+- Central error handler.
+- Structured logging with sensitive fields redacted.
+
+## 9. API contract rule
+
+Maintain an OpenAPI document as routes are implemented. Do not build the frontend against undocumented guessed payloads. If implementation changes a contract, update the OpenAPI spec and tests in the same task.

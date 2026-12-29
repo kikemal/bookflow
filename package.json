@@ -1,0 +1,32 @@
+{
+  "name": "bookflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Portfolio MVP for a multi-tenant cleaning and home-service booking platform.",
+  "engines": {
+    "node": ">=26"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n web,api -c cyan,green \"npm run dev:web\" \"npm run dev:api\"",
+    "dev:web": "npm run dev -w @bookflow/web",
+    "dev:api": "npm run dev -w @bookflow/api",
+    "lint": "npm run lint --workspaces --if-present",
+    "pretypecheck": "npm run build -w @bookflow/shared",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "pretest": "npm run build -w @bookflow/shared",
+    "test": "npm run test --workspaces --if-present",
+    "predev": "npm run build -w @bookflow/shared",
+    "migrate": "npm run migrate -w @bookflow/api",
+    "build": "npm run build -w @bookflow/shared && npm run build -w @bookflow/api && npm run build -w @bookflow/web",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "prettier": "^3.10.3"
+  }
+}
