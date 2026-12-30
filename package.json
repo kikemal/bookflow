@@ -4,7 +4,7 @@
   "private": true,
   "description": "Portfolio MVP for a multi-tenant cleaning and home-service booking platform.",
   "engines": {
-    "node": ">=26"
+    "node": "26.x"
   },
   "workspaces": [
     "apps/*",

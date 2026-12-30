@@ -49,7 +49,7 @@ docs                     Deployment guide, decisions, screenshots
 
 ## Setup
 
-You need Node.js 26+, npm 11+, and a [Supabase](https://supabase.com) project for sign-in and data.
+You need Node.js 26, npm 11+, and a [Supabase](https://supabase.com) project for sign-in and data.
 
 1. Install the packages:
 

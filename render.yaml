@@ -1,0 +1,38 @@
+# Render Blueprint for the API. See docs/DEPLOYMENT.md.
+# Values marked `sync: false` are entered in the Render dashboard, never here.
+services:
+  - type: web
+    name: bookflow-api
+    runtime: node
+    plan: free
+    region: frankfurt # Closest to the database in eu-west-1. Cannot be changed later.
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: npm ci --include=dev && npm run build -w @bookflow/shared && npm run build -w @bookflow/api
+    startCommand: npm run start -w @bookflow/api
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/shared/**
+        - package.json
+        - package-lock.json
+        - render.yaml
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render's own proxies and Cloudflare. Rate limits need the visitor's real IP.
+      - key: TRUST_PROXY_HOPS
+        value: "3"
+      - key: GUEST_TOKEN_PEPPER
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_CA_CERT
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
