@@ -15,7 +15,7 @@ export function authenticate(tokenVerifier: TokenVerifier, repository: AuthRepos
     }
 
     const user = await tokenVerifier.verifyAccessToken(token);
-    const membership = await resolveMembership(repository, user.id);
+    const membership = await resolveMembership(repository, user);
     req.auth = { user, membership };
     next();
   });

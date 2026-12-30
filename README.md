@@ -4,7 +4,7 @@ BookFlow is a portfolio MVP for a multi-tenant booking and operations platform f
 
 ## Current status
 
-Phase 3 customer booking APIs and pages are in place. Live data still needs a configured Supabase project and applied migrations.
+Phase 4 cleaner and availability management is in place. Live data still needs a configured Supabase project and applied migrations.
 
 Implemented now:
 
@@ -19,13 +19,15 @@ Implemented now:
 - Guest and signed-in customer booking requests with service snapshots
 - Expiring, hashed guest access tokens
 - Customer booking list, booking details, and pending cancellation
+- Owner cleaner management, with cleaner accounts linked by verified email
+- Weekly business and cleaner hours, and cleaner unavailable periods
+- Owner booking queue and booking details
 - Lint, type-check, test, and build scripts
 - Environment variable examples with placeholder names only
 
 Not implemented yet:
 
 - A live Supabase project and applied production migrations
-- Cleaner management, availability, and the owner booking queue
 - Owner approval, cleaner assignment, and confirmed-booking cancellation requests
 - Cleaner job progress and offline payment workflows
 
@@ -72,7 +74,7 @@ Placeholder values are enough to run the skeleton and automated tests. Live sign
 ## Supabase setup
 
 1. Create a Supabase project in the dashboard.
-2. Enable email/password Auth.
+2. Enable email/password Auth and keep **Confirm email** on. Cleaner accounts are linked by confirmed email, so turning it off would let anyone claim a cleaner's access.
 3. Copy the project URL, anon key, service-role key, and database URL into local env files.
 4. Keep the service-role key on the API only.
 5. Apply the schema:

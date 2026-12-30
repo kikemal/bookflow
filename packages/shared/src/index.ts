@@ -131,8 +131,89 @@ export const guestAccessSchema = z.object({
 
 export type GuestAccessInput = z.infer<typeof guestAccessSchema>;
 
-export type BookingStatus =
-  "pending" | "confirmed" | "rejected" | "in_progress" | "completed" | "cancelled";
+export const bookingStatuses = [
+  "pending",
+  "confirmed",
+  "rejected",
+  "in_progress",
+  "completed",
+  "cancelled",
+] as const;
+
+export type BookingStatus = (typeof bookingStatuses)[number];
+
+export const ownerBookingsQuerySchema = z.object({
+  status: z.enum(bookingStatuses).optional(),
+});
+
+export const cleanerIdSchema = z.string().regex(uuidPattern, "Use a valid cleaner id.");
+
+export const unavailabilityIdSchema = z
+  .string()
+  .regex(uuidPattern, "Use a valid unavailability id.");
+
+const cleanerEmailSchema = z.string().trim().toLowerCase().max(254).email();
+
+export const cleanerCreateSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  phone: z.string().trim().min(7).max(32),
+  /** Needed only if the cleaner will sign in. The account links by verified email. */
+  email: cleanerEmailSchema.optional(),
+});
+
+export type CleanerCreateInput = z.infer<typeof cleanerCreateSchema>;
+
+export const cleanerUpdateSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(120).optional(),
+    phone: z.string().trim().min(7).max(32).optional(),
+    email: cleanerEmailSchema.nullable().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export type CleanerUpdateInput = z.infer<typeof cleanerUpdateSchema>;
+
+const localTimeSchema = z
+  .string()
+  .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Use a 24-hour time such as 08:00.");
+
+/** Weekday 0 is Sunday. Times are local to the business timezone. */
+const dayHoursSchema = z
+  .object({
+    weekday: z.number().int().min(0).max(6),
+    isOpen: z.boolean(),
+    start: localTimeSchema.nullable(),
+    end: localTimeSchema.nullable(),
+  })
+  .refine(
+    (day) =>
+      !day.isOpen || (day.start !== null && day.end !== null && day.start < day.end),
+    { message: "The start time must be before the end time.", path: ["end"] },
+  );
+
+export type DayHours = z.infer<typeof dayHoursSchema>;
+
+export const weeklyHoursSchema = z.object({
+  hours: z
+    .array(dayHoursSchema)
+    .length(7, "Provide all seven days.")
+    .refine((days) => new Set(days.map((day) => day.weekday)).size === days.length, {
+      message: "Provide each weekday once.",
+    }),
+});
+
+export const unavailabilityCreateSchema = z
+  .object({
+    startsAt: z.iso.datetime({ offset: true }),
+    endsAt: z.iso.datetime({ offset: true }),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .refine((value) => Date.parse(value.endsAt) > Date.parse(value.startsAt), {
+    message: "The end must be after the start.",
+    path: ["endsAt"],
+  });
 
 export type CustomerBooking = {
   id: string;

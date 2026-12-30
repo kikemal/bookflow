@@ -124,7 +124,12 @@ Require authenticated owner role and derive business ID from verified server-sid
 | GET | `/owner/cleaners` | List cleaners |
 | POST | `/owner/cleaners` | Add cleaner |
 | PATCH | `/owner/cleaners/:cleanerId` | Update cleaner |
+| GET | `/owner/cleaners/:cleanerId` | Cleaner detail |
 | POST | `/owner/cleaners/:cleanerId/deactivate` | Deactivate cleaner |
+| GET, PUT | `/owner/business-hours` | Read or replace weekly opening hours |
+| GET, PUT | `/owner/cleaners/:cleanerId/working-hours` | Read or replace weekly working hours |
+| GET, POST | `/owner/cleaners/:cleanerId/unavailability` | List or add unavailable periods |
+| DELETE | `/owner/cleaners/:cleanerId/unavailability/:unavailabilityId` | Remove an unavailable period |
 | GET | `/owner/bookings` | List business bookings |
 | GET | `/owner/bookings/:bookingId` | Booking detail |
 | POST | `/owner/bookings/:bookingId/approve` | Approve and assign cleaner |
@@ -133,6 +138,38 @@ Require authenticated owner role and derive business ID from verified server-sid
 | POST | `/owner/bookings/:bookingId/cancellation-decision` | Approve/reject cancellation request |
 | POST | `/owner/bookings/:bookingId/payment` | Record offline payment |
 | GET | `/owner/summary` | Basic operational/payment summary |
+
+### Cleaners
+
+- Create body: `{ "fullName", "phone", "email"? }`. `PATCH` accepts any of these, and `email: null` clears the email.
+- Responses use `{ "cleaner": { "id", "fullName", "phone", "email", "isActive", "hasLogin" } }`, or `{ "cleaners": [...] }` for the list.
+- A cleaner from another business returns `404 CLEANER_NOT_FOUND`. A malformed id returns `400`.
+- An email can belong to only one active cleaner per business (`409 CLEANER_EMAIL_TAKEN`).
+- Changes to a deactivated cleaner return `409 CLEANER_INACTIVE`.
+- Login mapping: on an authenticated request, a user with no owner or cleaner role is linked to the oldest active, unlinked cleaner with the same email. This happens only if Supabase has confirmed the email. Changing the email or deactivating the cleaner removes the link.
+
+### Weekly hours
+
+Both `PUT` routes replace the full week and require all seven days, with weekday `0` as Sunday:
+
+```json
+{
+  "hours": [
+    { "weekday": 0, "isOpen": false, "start": null, "end": null },
+    { "weekday": 1, "isOpen": true, "start": "08:00", "end": "17:00" }
+  ]
+}
+```
+
+The example is shortened to two days. Times are 24-hour local times in the business timezone, and `start` must be before `end`. `GET` always returns seven days. Days that were never configured are closed.
+
+### Unavailable periods
+
+Create body: `{ "startsAt", "endsAt", "reason"? }`, using ISO 8601 times with an offset. `GET` returns `{ "unavailability": [...] }` with current and future periods only. `DELETE` returns `204`.
+
+### Owner bookings
+
+`GET /owner/bookings` returns `{ "bookings": [...] }`, soonest requested start first, with an optional `?status=` filter. Each booking has the customer-facing fields except `canCancel`, plus `customerPhone` and `customerEmail`.
 
 ### Approve booking
 

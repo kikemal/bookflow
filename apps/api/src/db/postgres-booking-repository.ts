@@ -6,7 +6,7 @@ import type {
   CreateBookingRecordInput,
   GuestAccessRecord,
 } from "./booking-repository.js";
-import { getPool } from "./postgres.js";
+import { getPool, inTransaction } from "./postgres.js";
 
 function toIso(value: unknown) {
   return new Date(value as string | Date).toISOString();
@@ -46,23 +46,6 @@ function selectBookings(source: string) {
     FROM ${source} b
     JOIN businesses biz ON biz.id = b.business_id
   `;
-}
-
-async function inTransaction<T>(
-  work: (client: pg.PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await getPool().connect();
-  try {
-    await client.query("BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
 }
 
 async function resolveCustomerId(
@@ -186,6 +169,24 @@ export class PostgresBookingRepository implements BookingRepository {
       [customerId],
     );
     return result.rows.map(mapBooking);
+  }
+
+  async listBookingsForBusiness(businessId: string, status?: BookingStatus) {
+    const result = await getPool().query(
+      `${selectBookings("bookings")}
+       WHERE b.business_id = $1 AND ($2::text IS NULL OR b.status = $2::text)
+       ORDER BY b.requested_start_at, b.id`,
+      [businessId, status ?? null],
+    );
+    return result.rows.map(mapBooking);
+  }
+
+  async findBookingForBusiness(bookingId: string, businessId: string) {
+    const result = await getPool().query(
+      `${selectBookings("bookings")} WHERE b.id = $1 AND b.business_id = $2`,
+      [bookingId, businessId],
+    );
+    return result.rows[0] ? mapBooking(result.rows[0]) : null;
   }
 
   async cancelPendingBooking(input: {

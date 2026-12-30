@@ -1,0 +1,75 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { formatBookingTime, formatStatus } from "@/lib/booking";
+import { useOwnerData, type OwnerBooking } from "@/lib/owner";
+import { cardClass, ErrorText, inputClass, Loading } from "../ui";
+
+const statuses = [
+  "pending",
+  "confirmed",
+  "in_progress",
+  "completed",
+  "rejected",
+  "cancelled",
+];
+
+export function BookingQueue() {
+  const [status, setStatus] = useState("pending");
+  const { data, error } = useOwnerData<{ bookings: OwnerBooking[] }>(
+    status ? `/bookings?status=${status}` : "/bookings",
+  );
+
+  return (
+    <>
+      <label className="block max-w-xs text-sm">
+        Status
+        <select
+          className={inputClass}
+          value={status}
+          onChange={(event) => setStatus(event.target.value)}
+        >
+          {statuses.map((value) => (
+            <option key={value} value={value}>
+              {formatStatus(value)}
+            </option>
+          ))}
+          <option value="">All</option>
+        </select>
+      </label>
+      {!data ? (
+        error ? (
+          <ErrorText>{error}</ErrorText>
+        ) : (
+          <Loading label="Loading bookings..." />
+        )
+      ) : data.bookings.length ? (
+        <ul className="space-y-3">
+          {data.bookings.map((booking) => (
+            <li className={cardClass} key={booking.id}>
+              <Link
+                className="text-base font-medium underline"
+                href={`/owner/bookings/${booking.id}`}
+              >
+                {booking.serviceName} for {booking.customerName}
+              </Link>
+              <p className="mt-1">
+                {formatBookingTime(booking.preferredStartAt, booking.timezone)}
+              </p>
+              <p className="mt-1 break-words text-zinc-600 dark:text-zinc-400">
+                {formatStatus(booking.status)} · {booking.address}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm" role="status">
+          {status
+            ? `No ${formatStatus(status).toLowerCase()} bookings.`
+            : "No bookings yet."}
+        </p>
+      )}
+    </>
+  );
+}

@@ -16,7 +16,11 @@ type ApiErrorBody = {
 
 export async function apiRequest<T>(
   path: string,
-  options: { method?: "GET" | "POST"; body?: unknown; token?: string | null } = {},
+  options: {
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+    body?: unknown;
+    token?: string | null;
+  } = {},
 ): Promise<T> {
   let response: Response;
   try {

@@ -61,6 +61,15 @@ export type BookingRepository = {
     customerId: string,
   ): Promise<BookingRecord | null>;
   listBookingsByCustomerId(customerId: string): Promise<BookingRecord[]>;
+  /** Soonest requested start first. */
+  listBookingsForBusiness(
+    businessId: string,
+    status?: BookingStatus,
+  ): Promise<BookingRecord[]>;
+  findBookingForBusiness(
+    bookingId: string,
+    businessId: string,
+  ): Promise<BookingRecord | null>;
   cancelPendingBooking(input: {
     bookingId: string;
     customerId: string;

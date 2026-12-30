@@ -3,7 +3,7 @@ import { MemoryStore } from "../src/db/memory-store.js";
 import { AppError } from "../src/errors.js";
 
 export function createFakeVerifier(
-  tokens: Record<string, { id: string; email?: string }>,
+  tokens: Record<string, { id: string; email?: string; emailVerified?: boolean }>,
 ): TokenVerifier {
   return {
     async verifyAccessToken(token: string) {
@@ -52,6 +52,9 @@ export function createSeededRepository() {
     id: "33333333-3333-3333-3333-333333333333",
     businessId: "11111111-1111-1111-1111-111111111111",
     userId: "cleaner-a",
+    fullName: "Cleaner A",
+    phone: "+251911000003",
+    email: "cleaner-a@example.com",
     isActive: true,
   });
 

@@ -4,10 +4,10 @@ import {
   guestAccessSchema,
   type CustomerBooking,
 } from "@bookflow/shared";
-import type { z } from "zod";
 import type { BookingRecord, BookingRepository } from "../../db/booking-repository.js";
 import type { CatalogRepository } from "../../db/catalog-repository.js";
 import { AppError } from "../../errors.js";
+import { parse } from "../../utils/validate.js";
 import {
   createGuestToken,
   getGuestTokenPepper,
@@ -47,22 +47,6 @@ export function toPublicBooking(booking: BookingRecord): CustomerBooking {
     customerName: booking.customerNameSnapshot,
     createdAt: booking.createdAt,
   };
-}
-
-function parse<T>(schema: z.ZodType<T>, value: unknown, status = 422): T {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    throw new AppError(
-      status,
-      "VALIDATION_ERROR",
-      "Please check the submitted information.",
-      parsed.error.issues.map((issue) => ({
-        path: issue.path.join("."),
-        message: issue.message,
-      })),
-    );
-  }
-  return parsed.data;
 }
 
 function notFound() {

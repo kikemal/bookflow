@@ -29,6 +29,20 @@ export class MemoryAuthRepository implements AuthRepository {
     );
   }
 
+  async linkCleanerByEmail(userId: string, email: string) {
+    const cleaner = this.cleaners.find(
+      (item) =>
+        item.userId === null &&
+        item.isActive &&
+        item.email?.toLowerCase() === email.toLowerCase(),
+    );
+    if (!cleaner) {
+      return null;
+    }
+    cleaner.userId = userId;
+    return cleaner;
+  }
+
   async findCustomerByAuthUserId(authUserId: string) {
     return (
       this.customers.find((customer) => customer.authUserId === authUserId) ?? null

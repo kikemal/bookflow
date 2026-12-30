@@ -6,7 +6,22 @@ import type {
   CleanerRecord,
   CustomerRecord,
 } from "./auth-repository.js";
-import { getPool } from "./postgres.js";
+import { getPool, inTransaction } from "./postgres.js";
+
+export const cleanerColumns =
+  "id, business_id, user_id, full_name, phone, email, is_active";
+
+export function mapCleaner(row: Record<string, unknown>): CleanerRecord {
+  return {
+    id: String(row.id),
+    businessId: String(row.business_id),
+    userId: row.user_id ? String(row.user_id) : null,
+    fullName: String(row.full_name),
+    phone: String(row.phone),
+    email: (row.email as string | null) ?? null,
+    isActive: Boolean(row.is_active),
+  };
+}
 
 function mapBusiness(row: Record<string, unknown>): BusinessRecord {
   return {
@@ -47,22 +62,53 @@ export class PostgresAuthRepository implements AuthRepository {
 
   async findCleanerByUserId(userId: string): Promise<CleanerRecord | null> {
     const result = await getPool().query(
-      `SELECT id, business_id, user_id, is_active
+      `SELECT ${cleanerColumns}
        FROM cleaners
        WHERE user_id = $1 AND is_active = true`,
       [userId],
     );
-    const row = result.rows[0];
-    if (!row) {
-      return null;
+    return result.rows[0] ? mapCleaner(result.rows[0]) : null;
+  }
+
+  async linkCleanerByEmail(userId: string, email: string) {
+    // Most callers are customers, so avoid a transaction when nothing matches.
+    const candidate = await getPool().query(
+      `SELECT 1 FROM cleaners
+       WHERE user_id IS NULL AND is_active AND lower(email) = lower($1)
+       LIMIT 1`,
+      [email],
+    );
+    if (!candidate.rows[0]) {
+      // A parallel request may have linked this user a moment ago.
+      return this.findCleanerByUserId(userId);
     }
 
-    return {
-      id: String(row.id),
-      businessId: String(row.business_id),
-      userId: row.user_id ? String(row.user_id) : null,
-      isActive: Boolean(row.is_active),
-    };
+    return inTransaction(async (client) => {
+      // One link per user, even when several requests arrive together.
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        userId,
+      ]);
+      const linked = await client.query(
+        `SELECT ${cleanerColumns} FROM cleaners WHERE user_id = $1 AND is_active`,
+        [userId],
+      );
+      if (linked.rows[0]) {
+        return mapCleaner(linked.rows[0]);
+      }
+      const result = await client.query(
+        `UPDATE cleaners SET user_id = $1
+         WHERE id = (
+           SELECT id FROM cleaners
+           WHERE user_id IS NULL AND is_active AND lower(email) = lower($2)
+           ORDER BY created_at, id
+           LIMIT 1
+           FOR UPDATE
+         )
+         RETURNING ${cleanerColumns}`,
+        [userId, email],
+      );
+      return result.rows[0] ? mapCleaner(result.rows[0]) : null;
+    });
   }
 
   async findCustomerByAuthUserId(authUserId: string): Promise<CustomerRecord | null> {

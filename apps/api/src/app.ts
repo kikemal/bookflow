@@ -11,6 +11,8 @@ import type { CatalogRepository } from "./db/catalog-repository.js";
 import { PostgresAuthRepository } from "./db/postgres-auth-repository.js";
 import { PostgresBookingRepository } from "./db/postgres-booking-repository.js";
 import { PostgresCatalogRepository } from "./db/postgres-catalog-repository.js";
+import { PostgresTeamRepository } from "./db/postgres-team-repository.js";
+import type { TeamRepository } from "./db/team-repository.js";
 import { authenticate } from "./middleware/authenticate.js";
 import { authorize } from "./middleware/authorize.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -19,9 +21,11 @@ import { rateLimit } from "./middleware/rate-limit.js";
 import { requestId } from "./middleware/request-id.js";
 import { getMe } from "./modules/auth/auth-controller.js";
 import { createBookingController } from "./modules/bookings/booking-controller.js";
+import { createOwnerBookingController } from "./modules/bookings/owner-booking-controller.js";
 import { createOwnerBusinessController } from "./modules/businesses/owner-business-controller.js";
 import { createPublicBusinessController } from "./modules/businesses/public-business-controller.js";
 import { createOwnerCatalogController } from "./modules/services/owner-service-controller.js";
+import { createTeamRouter } from "./modules/team/team-routes.js";
 import { asyncHandler } from "./utils/async-handler.js";
 
 export type AppDeps = {
@@ -29,6 +33,7 @@ export type AppDeps = {
   authRepository?: AuthRepository;
   catalogRepository?: CatalogRepository;
   bookingRepository?: BookingRepository;
+  teamRepository?: TeamRepository;
 };
 
 export function createApp(deps: AppDeps = {}) {
@@ -38,6 +43,8 @@ export function createApp(deps: AppDeps = {}) {
   const authRepository = deps.authRepository ?? new PostgresAuthRepository();
   const catalogRepository = deps.catalogRepository ?? new PostgresCatalogRepository();
   const bookingRepository = deps.bookingRepository ?? new PostgresBookingRepository();
+  const teamRepository = deps.teamRepository ?? new PostgresTeamRepository();
+  const ownerBookings = createOwnerBookingController(bookingRepository);
   const ownerBusiness = createOwnerBusinessController(authRepository);
   const publicBusiness = createPublicBusinessController(catalogRepository);
   const ownerCatalog = createOwnerCatalogController(authRepository, catalogRepository);
@@ -142,6 +149,25 @@ export function createApp(deps: AppDeps = {}) {
     requireAuth,
     authorize("owner"),
     asyncHandler(ownerCatalog.deactivateService),
+  );
+
+  app.get(
+    "/api/v1/owner/bookings",
+    requireAuth,
+    authorize("owner"),
+    asyncHandler(ownerBookings.list),
+  );
+  app.get(
+    "/api/v1/owner/bookings/:bookingId",
+    requireAuth,
+    authorize("owner"),
+    asyncHandler(ownerBookings.get),
+  );
+  app.use(
+    "/api/v1/owner",
+    requireAuth,
+    authorize("owner"),
+    createTeamRouter(teamRepository),
   );
 
   app.use(errorHandler);

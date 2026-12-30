@@ -1,10 +1,12 @@
 import type { Membership } from "@bookflow/shared";
+import type { AuthUser } from "../../auth/token-verifier.js";
 import type { AuthRepository } from "../../db/auth-repository.js";
 
 export async function resolveMembership(
   repository: AuthRepository,
-  userId: string,
+  user: AuthUser,
 ): Promise<Membership> {
+  const userId = user.id;
   const business = await repository.findBusinessByOwnerUserId(userId);
   if (business) {
     return {
@@ -16,7 +18,11 @@ export async function resolveMembership(
     };
   }
 
-  const cleaner = await repository.findCleanerByUserId(userId);
+  const cleaner =
+    (await repository.findCleanerByUserId(userId)) ??
+    (user.email && user.emailVerified
+      ? await repository.linkCleanerByEmail(userId, user.email)
+      : null);
   if (cleaner) {
     return {
       userId,

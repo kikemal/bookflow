@@ -58,13 +58,13 @@ Build incrementally. Do not generate the whole application in one Cursor request
 
 ## Phase 4 — Cleaner and availability management
 
-- [ ] Owner add/edit/deactivate cleaner.
-- [ ] Cleaner login mapping (if included in MVP).
-- [ ] Business weekly opening hours.
-- [ ] Cleaner weekly working hours.
-- [ ] Cleaner date-specific unavailability.
-- [ ] Validate cleaner belongs to same business.
-- [ ] Build owner booking queue and detail view.
+- [x] Owner add/edit/deactivate cleaner.
+- [x] Cleaner login mapping (if included in MVP).
+- [x] Business weekly opening hours.
+- [x] Cleaner weekly working hours.
+- [x] Cleaner date-specific unavailability.
+- [x] Validate cleaner belongs to same business.
+- [x] Build owner booking queue and detail view.
 
 **Exit:** owner can maintain the team and availability data needed for safe assignment.
 

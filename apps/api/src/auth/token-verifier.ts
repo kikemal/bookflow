@@ -4,6 +4,8 @@ import { AppError } from "../errors.js";
 export type AuthUser = {
   id: string;
   email?: string;
+  /** True only when the auth provider has confirmed the email address. */
+  emailVerified?: boolean;
 };
 
 export type TokenVerifier = {
@@ -39,6 +41,7 @@ export function createSupabaseTokenVerifier(): TokenVerifier {
       return {
         id: data.user.id,
         email: data.user.email,
+        emailVerified: Boolean(data.user.email_confirmed_at),
       };
     },
   };
