@@ -34,8 +34,8 @@ export function AccountPanel() {
     <div className="mt-4 space-y-5 text-sm text-zinc-700 dark:text-zinc-300">
       {linkFailed && state.status === "signed-out" ? (
         <ErrorText>
-          That confirmation link is invalid or has expired. Try signing in, or create
-          the account again to get a new link.
+          That link is invalid, was already used, or has expired. You can get a new one
+          on the sign-in page.
         </ErrorText>
       ) : null}
       {state.status === "loading" ? (

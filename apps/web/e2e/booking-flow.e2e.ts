@@ -53,21 +53,30 @@ async function screenshot(page: Page, name: string) {
   }
 }
 
-async function signIn(page: Page, email: string) {
+async function signIn(page: Page, email: string, password = PASSWORD) {
   await page.goto("/login");
   await field(page, "Email").fill(email);
-  await field(page, "Password").fill(PASSWORD);
+  await field(page, "Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-/** Creates an account and opens the link from the confirmation email. */
-async function signUp(page: Page, email: string) {
+/** Opens the link in the newest email to this address. */
+async function openEmailLink(page: Page, email: string) {
+  await page.goto(`${AUTH_URL}/auth/v1/verify?email=${encodeURIComponent(email)}`);
+}
+
+async function createAccount(page: Page, email: string) {
   await page.goto("/signup");
   await field(page, "Email").fill(email);
   await field(page, "Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText(`Check ${email} for a confirmation link`)).toBeVisible();
-  await page.goto(`${AUTH_URL}/auth/v1/verify?email=${encodeURIComponent(email)}`);
+}
+
+/** Creates an account and confirms its email. */
+async function signUp(page: Page, email: string) {
+  await createAccount(page, email);
+  await openEmailLink(page, email);
   await expect(page).toHaveURL(/\/account#?$/);
   await expect(page.getByText(email)).toBeVisible();
 }
@@ -223,6 +232,79 @@ test("a guest booking goes from request to payment", async ({ browser }) => {
     await guest.reload();
     await expect(guest.getByText("Completed", { exact: true })).toBeVisible();
     await expect(guest.getByRole("button", { name: /cancel/i })).toHaveCount(0);
+  });
+
+  expect(errors).toEqual([]);
+});
+
+test("a user gets a new confirmation link and resets a password", async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const page = await newVisitor(browser, errors);
+  const email = "forgetful@example.com";
+  const newPassword = "another-horse-battery";
+  const resend = page.getByRole("button", { name: "Send a new link" });
+
+  await test.step("the confirmation email can be sent again", async () => {
+    await createAccount(page, email);
+    await resend.click();
+    await expect(page.getByText("We sent a new link.")).toBeVisible();
+    await checkPage(page);
+
+    await signIn(page, email);
+    await expect(page.getByText("Confirm your email first.")).toBeVisible();
+    await resend.filter({ visible: true }).click();
+    await expect(
+      page.getByText("We sent a new link.").filter({ visible: true }),
+    ).toBeVisible();
+    await checkPage(page);
+
+    await openEmailLink(page, email);
+    await expect(page.getByText(email)).toBeVisible();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  await test.step("an unknown email gets the same answer", async () => {
+    await page.goto("/forgot-password");
+    await field(page, "Email").fill("nobody@example.com");
+    await page.getByRole("button", { name: "Send link" }).click();
+    await expect(page.getByText("If nobody@example.com has an account")).toBeVisible();
+  });
+
+  await test.step("the emailed link sets a new password", async () => {
+    await page.goto("/login");
+    await page.getByRole("link", { name: "Forgot password?" }).click();
+    await expect(page.getByRole("heading", { name: "Forgot password" })).toBeVisible();
+    await checkPage(page);
+    await field(page, "Email").fill(email);
+    await page.getByRole("button", { name: "Send link" }).click();
+    await expect(page.getByText(`If ${email} has an account`)).toBeVisible();
+
+    await openEmailLink(page, email);
+    await expect(page).toHaveURL(/\/reset-password#?$/);
+    await field(page, "New password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page.getByText("different from your old one")).toBeVisible();
+    await checkPage(page);
+    await field(page, "New password").fill(newPassword);
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page.getByText("Your password was changed.")).toBeVisible();
+    await page.getByRole("link", { name: "Go to your account" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  await test.step("the link and the old password no longer work", async () => {
+    await openEmailLink(page, email);
+    await expect(page.getByText("This link is invalid")).toBeVisible();
+    await checkPage(page);
+
+    await signIn(page, email);
+    await expect(page.getByText("Sign-in failed.")).toBeVisible();
+    await signIn(page, email, newPassword);
+    await expect(page).toHaveURL(/\/account$/);
   });
 
   expect(errors).toEqual([]);

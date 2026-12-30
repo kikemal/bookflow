@@ -6,6 +6,7 @@ import { FormEvent, useState } from "react";
 import { signUpErrorMessage } from "@/lib/account";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { buttonClass, ErrorText, inputClass } from "../owner/ui";
+import { ResendConfirmation } from "../resend-confirmation";
 
 export function SignupForm() {
   const [email, setEmail] = useState("");
@@ -51,8 +52,8 @@ export function SignupForm() {
   if (sentTo) {
     // Supabase answers the same way for existing accounts, so cover both cases.
     return (
-      <div className="mt-6 space-y-3 text-sm" role="status">
-        <p className="break-words">
+      <div className="mt-6 space-y-3 text-sm">
+        <p className="break-words" role="status">
           Check <strong>{sentTo}</strong> for a confirmation link, then open it to
           finish.
         </p>
@@ -61,8 +62,9 @@ export function SignupForm() {
           <Link className="underline" href="/login">
             Try signing in
           </Link>
-          .
+          , or ask for the email again.
         </p>
+        <ResendConfirmation email={sentTo} />
       </div>
     );
   }

@@ -8,11 +8,13 @@ import {
   isSupabaseConfigured,
 } from "@/lib/supabase/client";
 import { ErrorText } from "../owner/ui";
+import { ResendConfirmation } from "../resend-confirmation";
 
 export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState("");
   const [pending, setPending] = useState(false);
   const configured = isSupabaseConfigured();
   const router = useRouter();
@@ -29,12 +31,15 @@ export function LoginForm() {
 
     setPending(true);
     setMessage(null);
+    setUnconfirmedEmail("");
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setPending(false);
 
     if (error) {
+      const unconfirmed = error.code === "email_not_confirmed";
+      setUnconfirmedEmail(unconfirmed ? email.trim() : "");
       setMessage(
-        error.code === "email_not_confirmed"
+        unconfirmed
           ? "Confirm your email first. Open the link we sent you, then sign in."
           : "Sign-in failed. Check the email and password.",
       );
@@ -84,6 +89,14 @@ export function LoginForm() {
         {pending ? "Signing in..." : "Sign in"}
       </button>
       <ErrorText>{message}</ErrorText>
+      {unconfirmedEmail ? (
+        <ResendConfirmation email={unconfirmedEmail} key={unconfirmedEmail} />
+      ) : null}
+      <p className="text-sm">
+        <Link className="underline" href="/forgot-password">
+          Forgot password?
+        </Link>
+      </p>
       <p className="text-sm text-zinc-700 dark:text-zinc-300">
         New to BookFlow?{" "}
         <Link className="underline" href="/signup">

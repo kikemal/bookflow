@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import EmbeddedPostgres from "embedded-postgres";
-import express from "express";
+import express, { type Request } from "express";
 
 const API_PORT = 4100;
 const AUTH_PORT = 4101;
@@ -21,12 +21,14 @@ type User = {
   id: string;
   email: string;
   password: string;
-  redirectTo: string;
   confirmedAt: string | null;
 };
+type Email = { type: "signup" | "recovery"; redirectTo: string; used: boolean };
 
 const users = new Map<string, User>();
 const sessions = new Map<string, User>();
+/** The newest email to each address. Older links stop working. */
+const inbox = new Map<string, Email>();
 
 const publicUser = (user: User) => ({
   id: user.id,
@@ -65,7 +67,10 @@ function createAuthStandIn() {
     res.set({
       "Access-Control-Allow-Origin": WEB_ORIGIN,
       "Access-Control-Allow-Headers": req.get("access-control-request-headers") ?? "",
-      "Access-Control-Allow-Methods": "GET, POST",
+      "Access-Control-Allow-Methods": "GET, POST, PUT",
+      // Makes the client read `code` from errors, as it does with Supabase.
+      "Access-Control-Expose-Headers": "x-supabase-api-version",
+      "x-supabase-api-version": "2024-01-01",
     });
     if (req.method === "OPTIONS") {
       res.sendStatus(204);
@@ -75,32 +80,58 @@ function createAuthStandIn() {
   });
   app.use(express.json());
 
+  const sendEmail = (req: Request, type: Email["type"]) => {
+    inbox.set(req.body.email, {
+      type,
+      redirectTo: String(req.query.redirect_to),
+      used: false,
+    });
+  };
+  const signedInUser = (req: Request) =>
+    sessions.get(req.get("authorization")?.replace("Bearer ", "") ?? "");
+
   app.post("/auth/v1/signup", (req, res) => {
     const user: User = {
       id: randomUUID(),
       email: req.body.email,
       password: req.body.password,
-      redirectTo: String(req.query.redirect_to),
       confirmedAt: null,
     };
     users.set(user.email, user);
+    sendEmail(req, "signup");
     res.json(publicUser(user));
   });
 
-  // The link a real confirmation email would contain.
+  // Both answer the same way whether or not the account exists.
+  app.post("/auth/v1/resend", (req, res) => {
+    if (users.get(req.body.email)?.confirmedAt === null) sendEmail(req, "signup");
+    res.json({});
+  });
+  app.post("/auth/v1/recover", (req, res) => {
+    if (users.has(req.body.email)) sendEmail(req, "recovery");
+    res.json({});
+  });
+
+  // The single-use link in the newest email.
   app.get("/auth/v1/verify", (req, res) => {
     const user = users.get(String(req.query.email));
-    if (!user || !user.redirectTo.startsWith(`${WEB_ORIGIN}/`)) {
+    const email = inbox.get(String(req.query.email));
+    if (!user || !email?.redirectTo.startsWith(`${WEB_ORIGIN}/`)) {
       res.sendStatus(400);
       return;
     }
-    user.confirmedAt = new Date().toISOString();
+    if (email.used) {
+      res.redirect(`${email.redirectTo}#error=access_denied&error_code=otp_expired`);
+      return;
+    }
+    email.used = true;
+    user.confirmedAt ??= new Date().toISOString();
     const session = Object.entries(createSession(user)).map(([key, value]) => [
       key,
       String(value),
     ]);
     res.redirect(
-      `${user.redirectTo}#${new URLSearchParams([...session, ["type", "signup"]])}`,
+      `${email.redirectTo}#${new URLSearchParams([...session, ["type", email.type]])}`,
     );
   });
 
@@ -118,12 +149,25 @@ function createAuthStandIn() {
   });
 
   app.get("/auth/v1/user", (req, res) => {
-    const token = req.get("authorization")?.replace("Bearer ", "") ?? "";
-    const user = sessions.get(token);
+    const user = signedInUser(req);
     if (!user) {
       res.status(401).json({ code: "bad_jwt", msg: "Invalid token" });
       return;
     }
+    res.json(publicUser(user));
+  });
+
+  app.put("/auth/v1/user", (req, res) => {
+    const user = signedInUser(req);
+    if (!user) {
+      res.status(401).json({ code: "bad_jwt", msg: "Invalid token" });
+      return;
+    }
+    if (user.password === req.body.password) {
+      res.status(422).json({ code: "same_password", msg: "Same password" });
+      return;
+    }
+    user.password = req.body.password;
     res.json(publicUser(user));
   });
 

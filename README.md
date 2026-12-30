@@ -66,7 +66,7 @@ You need Node.js 26+, npm 11+, and a [Supabase](https://supabase.com) project fo
 
 3. Fill them in from the Supabase dashboard. See [Settings](#settings). Never commit these files or paste real keys into chat.
 4. In Supabase, enable email and password sign-in and keep **Confirm email** on. Cleaner accounts are linked by confirmed email, so turning it off would let anyone claim a cleaner's access.
-5. Under **Authentication > URL Configuration**, set the Site URL to `http://localhost:3000` and add `http://localhost:3000/account` to the Redirect URLs.
+5. Under **Authentication > URL Configuration**, set the Site URL to `http://localhost:3000` and add `http://localhost:3000/account` and `http://localhost:3000/reset-password` to the Redirect URLs.
 6. Create the tables, then start both apps:
 
    ```bash
@@ -115,7 +115,7 @@ npm run e2e
 ```
 
 - `npm run test` runs the unit and API tests. It also starts a temporary PostgreSQL to test the real SQL, including simultaneous approvals and two businesses kept apart.
-- `npm run e2e` runs the whole journey in a browser, from guest booking to payment. It checks accessibility and a 320 px screen along the way. It uses the real web app, API, and migrations with a temporary database. **Supabase sign-in is replaced by a local stand-in**, so it does not prove that a real Supabase project is set up correctly.
+- `npm run e2e` runs the whole journey in a browser, from guest booking to payment, and resets a forgotten password. It checks accessibility and a 320 px screen along the way. It uses the real web app, API, and migrations with a temporary database. **Supabase sign-in is replaced by a local stand-in**, so it does not prove that a real Supabase project is set up correctly.
 
 Neither one connects to the database in your `.env`.
 
@@ -130,7 +130,6 @@ See the [deployment guide](docs/DEPLOYMENT.md).
 ## Known limits
 
 - Not deployed yet.
-- No forgot-password page and no way to resend a confirmation email.
 - No email or SMS notifications.
 - Rate limits are kept in memory, so run a single API instance.
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  isAuthRedirectHash,
+  authEmailErrorMessage,
+  authRedirectPath,
   isFailedAuthRedirectHash,
+  newPasswordErrorMessage,
   signUpErrorMessage,
   slugify,
 } from "../lib/account";
@@ -13,20 +15,27 @@ describe("account helpers", () => {
     expect(slugify("ንጹህ")).toBe("");
   });
 
-  it("recognizes confirmation links but not guest booking links", () => {
-    expect(isAuthRedirectHash("#access_token=a&type=signup")).toBe(true);
-    expect(isAuthRedirectHash("#error=access_denied&error_code=otp_expired")).toBe(
-      true,
+  it("sends email links to the right page and ignores guest booking links", () => {
+    expect(authRedirectPath("#access_token=a&type=signup")).toBe("/account");
+    expect(authRedirectPath("#access_token=a&type=recovery")).toBe("/reset-password");
+    expect(authRedirectPath("#error=access_denied&error_code=otp_expired")).toBe(
+      "/account",
     );
     expect(isFailedAuthRedirectHash("#error_code=otp_expired")).toBe(true);
     expect(isFailedAuthRedirectHash("#access_token=a")).toBe(false);
-    expect(isAuthRedirectHash("#token=guest-token")).toBe(false);
-    expect(isAuthRedirectHash("")).toBe(false);
+    expect(authRedirectPath("#token=guest-token")).toBeNull();
+    expect(authRedirectPath("#type=recovery")).toBeNull();
+    expect(authRedirectPath("")).toBeNull();
   });
 
   it("does not show unknown provider errors to users", () => {
-    expect(signUpErrorMessage({ message: "internal detail" })).not.toContain(
-      "internal",
-    );
+    const error = { code: "unexpected_failure", message: "internal detail" };
+    for (const toMessage of [
+      signUpErrorMessage,
+      authEmailErrorMessage,
+      newPasswordErrorMessage,
+    ]) {
+      expect(toMessage(error)).not.toContain("internal");
+    }
   });
 });

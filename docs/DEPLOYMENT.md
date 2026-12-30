@@ -57,12 +57,12 @@ Preview deployments have their own addresses, which `CORS_ORIGIN` does not allow
 ## 4. Connect them
 
 1. Set the API's `CORS_ORIGIN` to the final web address.
-2. In Supabase, under **Authentication > URL Configuration**, set the Site URL to the web address and add `https://<web address>/account` to the Redirect URLs.
+2. In Supabase, under **Authentication > URL Configuration**, set the Site URL to the web address and add `https://<web address>/account` and `https://<web address>/reset-password` to the Redirect URLs.
 
 ## 5. Check the live site
 
 1. Open `https://<api address>/health`.
-2. Sign up as an owner and open the link in the email.
+2. Sign up as an owner and open the link in the email. Then sign out and try **Forgot password?**
 3. Create a business, a service, opening hours, and a cleaner with working hours.
 4. In a private window, book as a guest.
 5. Approve the booking, complete it as the cleaner, and record the payment.

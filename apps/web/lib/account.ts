@@ -77,10 +77,43 @@ export function signUpErrorMessage(error: { code?: string; message: string }) {
   }
 }
 
-/** True when the URL fragment comes from a Supabase confirmation link. */
-export function isAuthRedirectHash(hash: string) {
+/** For the emails that confirm an account or reset a password. */
+export function authEmailErrorMessage(error?: { code?: string } | null) {
+  switch (error?.code) {
+    case "over_email_send_rate_limit":
+    case "over_request_rate_limit":
+      return "Too many attempts. Wait a while, then try again.";
+    case "email_address_not_authorized":
+      return "This project can't send email to that address yet.";
+    default:
+      return "The email could not be sent. Please try again.";
+  }
+}
+
+export function newPasswordErrorMessage(
+  error?: { code?: string; message: string } | null,
+) {
+  switch (error?.code) {
+    case "weak_password":
+      return error.message;
+    case "same_password":
+      return "Choose a password that is different from your old one.";
+    case "reauthentication_needed":
+    case "session_expired":
+    case "session_not_found":
+      return "Your link has expired. Ask for a new one on the sign-in page.";
+    default:
+      return "The password could not be changed. Please try again.";
+  }
+}
+
+/** The page that handles a Supabase email link, or null for any other URL fragment. */
+export function authRedirectPath(hash: string) {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
-  return params.has("access_token") || params.has("error_code");
+  if (!params.has("access_token") && !params.has("error_code")) {
+    return null;
+  }
+  return params.get("type") === "recovery" ? "/reset-password" : "/account";
 }
 
 export function isFailedAuthRedirectHash(hash: string) {
