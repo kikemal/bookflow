@@ -70,16 +70,16 @@ Build incrementally. Do not generate the whole application in one Cursor request
 
 ## Phase 5 — Approval, assignment, and cancellation
 
-- [ ] Owner approve pending booking and assign cleaner.
-- [ ] Owner reject pending booking with optional reason.
-- [ ] Implement backend availability validation.
-- [ ] Implement concurrency-safe overlap prevention.
-- [ ] Customer confirmed-booking cancellation request.
-- [ ] Owner approve/reject cancellation request.
-- [ ] Owner cancellation.
-- [ ] Booking status history.
-- [ ] Tests for every allowed/forbidden state transition.
-- [ ] Concurrent approval test.
+- [x] Owner approve pending booking and assign cleaner.
+- [x] Owner reject pending booking with optional reason.
+- [x] Implement backend availability validation.
+- [x] Implement concurrency-safe overlap prevention.
+- [x] Customer confirmed-booking cancellation request.
+- [x] Owner approve/reject cancellation request.
+- [x] Owner cancellation.
+- [x] Booking status history.
+- [x] Tests for every allowed/forbidden state transition.
+- [x] Concurrent approval test.
 
 **Exit:** complete booking lifecycle works without double-booking a cleaner.
 

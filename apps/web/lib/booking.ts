@@ -2,6 +2,18 @@ export type CustomerBooking = {
   id: string;
   status: string;
   canCancel: boolean;
+  canRequestCancellation: boolean;
+  scheduledStartAt: string | null;
+  scheduledEndAt: string | null;
+  rejectionReason: string | null;
+  cancellationReason: string | null;
+  cancellationRequest: {
+    status: "pending" | "approved" | "rejected";
+    reason: string | null;
+    decisionReason: string | null;
+    requestedAt: string;
+    decidedAt: string | null;
+  } | null;
   businessName: string;
   timezone: string;
   serviceName: string;
@@ -63,6 +75,13 @@ export function zonedInputToUtc(value: string, timeZone: string) {
   return new Date(wall - zoneOffset(firstGuess, zone)).toISOString();
 }
 
+/** The `datetime-local` value for a UTC time, as read in `timeZone`. */
+export function utcToZonedInput(iso: string, timeZone: string) {
+  const instant = Date.parse(iso);
+  const wall = instant + zoneOffset(instant, safeZone(timeZone));
+  return new Date(wall).toISOString().slice(0, 16);
+}
+
 export function formatBookingTime(iso: string, timeZone: string) {
   const zone = safeZone(timeZone);
   const text = new Intl.DateTimeFormat("en-GB", {
@@ -82,6 +101,40 @@ export function formatMoney(minor: number, currency: string) {
 export function formatStatus(status: string) {
   const text = status.replace(/_/g, " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Rows that exist only after someone acted on the booking. */
+export function bookingOutcomeRows(
+  booking: Pick<
+    CustomerBooking,
+    | "timezone"
+    | "scheduledStartAt"
+    | "scheduledEndAt"
+    | "rejectionReason"
+    | "cancellationReason"
+    | "cancellationRequest"
+  >,
+) {
+  const rows: [string, string][] = [];
+  const time = (iso: string) => formatBookingTime(iso, booking.timezone);
+  if (booking.scheduledStartAt && booking.scheduledEndAt) {
+    rows.push(["Scheduled start", time(booking.scheduledStartAt)]);
+    rows.push(["Scheduled end", time(booking.scheduledEndAt)]);
+  }
+  if (booking.rejectionReason) {
+    rows.push(["Rejection reason", booking.rejectionReason]);
+  }
+  if (booking.cancellationReason) {
+    rows.push(["Cancellation reason", booking.cancellationReason]);
+  }
+  const request = booking.cancellationRequest;
+  if (request?.status === "pending") {
+    rows.push(["Cancellation request", "Waiting for the business to decide"]);
+  } else if (request?.status === "rejected") {
+    const why = request.decisionReason ? `: ${request.decisionReason}` : "";
+    rows.push(["Cancellation request", `Declined${why}`]);
+  }
+  return rows;
 }
 
 export function guestBookingHref(token: string) {

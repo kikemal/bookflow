@@ -221,10 +221,56 @@ export const unavailabilityCreateSchema = z
     path: ["endsAt"],
   });
 
+const optionalReasonSchema = z.string().trim().max(500).optional();
+
+export const bookingApproveSchema = z.object({
+  cleanerId: cleanerIdSchema,
+  scheduledStartAt: z.iso.datetime({
+    offset: true,
+    error: "Use an ISO 8601 date and time with a timezone offset.",
+  }),
+});
+
+/** Body for reject, cancel, and cancellation requests. An empty body is allowed. */
+export const bookingReasonSchema = z
+  .object({ reason: optionalReasonSchema })
+  .default({});
+
+export const cancellationDecisionSchema = z.object({
+  decision: z.enum(["approve", "reject"]),
+  reason: optionalReasonSchema,
+});
+
+export const guestCancellationRequestSchema = guestAccessSchema.extend({
+  reason: optionalReasonSchema,
+});
+
+export type CancellationRequest = {
+  status: "pending" | "approved" | "rejected";
+  reason: string | null;
+  decisionReason: string | null;
+  requestedAt: string;
+  decidedAt: string | null;
+};
+
+export type BookingHistoryEntry = {
+  fromStatus: BookingStatus | null;
+  toStatus: BookingStatus;
+  changedByRole: string;
+  note: string | null;
+  createdAt: string;
+};
+
 export type CustomerBooking = {
   id: string;
   status: BookingStatus;
   canCancel: boolean;
+  canRequestCancellation: boolean;
+  scheduledStartAt: string | null;
+  scheduledEndAt: string | null;
+  rejectionReason: string | null;
+  cancellationReason: string | null;
+  cancellationRequest: CancellationRequest | null;
   businessName: string;
   timezone: string;
   serviceName: string;

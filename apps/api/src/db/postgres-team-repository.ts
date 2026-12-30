@@ -9,7 +9,7 @@ import { cleanerColumns, mapCleaner } from "./postgres-auth-repository.js";
 import { getPool, inTransaction } from "./postgres.js";
 import type { TeamRepository, UnavailabilityRecord } from "./team-repository.js";
 
-function mapDay(row: Record<string, unknown>): DayHours {
+export function mapDay(row: Record<string, unknown>): DayHours {
   const isOpen = Boolean(row.is_open);
   return {
     weekday: Number(row.weekday),

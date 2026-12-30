@@ -1,4 +1,5 @@
 import type {
+  BookingHistoryEntry,
   CleanerCreateInput,
   CleanerUpdateInput,
   DayHours,
@@ -9,6 +10,7 @@ import type {
 import { AppError } from "../errors.js";
 import type { CatalogRepository, ServiceRecord } from "./catalog-repository.js";
 import type {
+  ApprovalContext,
   BookingRecord,
   BookingRepository,
   BookingStatus,
@@ -26,6 +28,7 @@ export class MemoryStore
   services: ServiceRecord[] = [];
   bookings: BookingRecord[] = [];
   guestAccess: GuestAccessRecord[] = [];
+  history: (BookingHistoryEntry & { bookingId: string })[] = [];
   businessHours = new Map<string, DayHours[]>();
   cleanerHours = new Map<string, DayHours[]>();
   unavailability: (UnavailabilityRecord & { businessId: string })[] = [];
@@ -161,8 +164,15 @@ export class MemoryStore
       customerPhoneSnapshot: input.customerPhoneSnapshot,
       customerEmailSnapshot: input.customerEmailSnapshot,
       createdAt: new Date().toISOString(),
+      assignedCleaner: null,
+      scheduledStartAt: null,
+      scheduledEndAt: null,
+      rejectionReason: null,
+      cancellationReason: null,
+      cancellationRequest: null,
     };
     this.bookings.push(booking);
+    this.addHistory(booking, null, input.changedByRole, null);
     if (input.guestAccess) {
       this.guestAccess.push({
         bookingId: booking.id,
@@ -201,7 +211,11 @@ export class MemoryStore
         (booking) =>
           booking.businessId === businessId && (!status || booking.status === status),
       )
-      .sort((a, b) => a.requestedStartAt.localeCompare(b.requestedStartAt));
+      .sort((a, b) =>
+        (a.scheduledStartAt ?? a.requestedStartAt).localeCompare(
+          b.scheduledStartAt ?? b.requestedStartAt,
+        ),
+      );
   }
 
   async findBookingForBusiness(bookingId: string, businessId: string) {
@@ -366,6 +380,175 @@ export class MemoryStore
       return null;
     }
     booking.status = "cancelled";
+    this.addHistory(booking, "pending", input.changedByRole, null);
+    return booking;
+  }
+
+  private addHistory(
+    booking: BookingRecord,
+    fromStatus: BookingStatus | null,
+    changedByRole: string,
+    note: string | null,
+  ) {
+    this.history.push({
+      bookingId: booking.id,
+      fromStatus,
+      toStatus: booking.status,
+      changedByRole,
+      note,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  async listStatusHistory(bookingId: string, businessId: string) {
+    const booking = await this.findBookingForBusiness(bookingId, businessId);
+    return this.history
+      .filter((item) => item.bookingId === booking?.id)
+      .map(({ fromStatus, toStatus, changedByRole, note, createdAt }) => ({
+        fromStatus,
+        toStatus,
+        changedByRole,
+        note,
+        createdAt,
+      }));
+  }
+
+  async approveBooking(
+    input: {
+      businessId: string;
+      bookingId: string;
+      cleanerId: string;
+      changedByUserId: string;
+    },
+    plan: (context: ApprovalContext) => {
+      scheduledStartAt: string;
+      scheduledEndAt: string;
+    },
+  ) {
+    const booking = await this.findBookingForBusiness(
+      input.bookingId,
+      input.businessId,
+    );
+    if (!booking) {
+      return null;
+    }
+    // Nothing below awaits, so the check and the change cannot be interleaved.
+    const cleaner =
+      this.cleaners.find(
+        (item) => item.id === input.cleanerId && item.businessId === input.businessId,
+      ) ?? null;
+    const schedule = plan({
+      booking,
+      cleaner,
+      businessHours: this.businessHours.get(input.businessId) ?? [],
+      cleanerHours: this.cleanerHours.get(input.cleanerId) ?? [],
+      unavailability: this.unavailability.filter(
+        (item) => item.cleanerId === input.cleanerId,
+      ),
+      activeJobs: this.bookings.flatMap((item) =>
+        item.id !== booking.id &&
+        item.assignedCleaner?.id === input.cleanerId &&
+        (item.status === "confirmed" || item.status === "in_progress") &&
+        item.scheduledStartAt &&
+        item.scheduledEndAt
+          ? [{ startsAt: item.scheduledStartAt, endsAt: item.scheduledEndAt }]
+          : [],
+      ),
+    });
+    const from = booking.status;
+    Object.assign(booking, schedule, {
+      status: "confirmed",
+      assignedCleaner: cleaner && { id: cleaner.id, fullName: cleaner.fullName },
+    });
+    this.addHistory(booking, from, "owner", null);
+    return booking;
+  }
+
+  async closeBookingForBusiness(
+    input: {
+      businessId: string;
+      bookingId: string;
+      to: "rejected" | "cancelled";
+      reason: string | null;
+      changedByUserId: string;
+    },
+    check: (booking: BookingRecord) => void,
+  ) {
+    const booking = await this.findBookingForBusiness(
+      input.bookingId,
+      input.businessId,
+    );
+    if (!booking) {
+      return null;
+    }
+    check(booking);
+    const from = booking.status;
+    booking.status = input.to;
+    if (input.to === "rejected") {
+      booking.rejectionReason = input.reason;
+    } else {
+      booking.cancellationReason = input.reason;
+      this.decideRequest(booking, "approved", input.reason);
+    }
+    this.addHistory(booking, from, "owner", input.reason);
+    return booking;
+  }
+
+  private decideRequest(
+    booking: BookingRecord,
+    status: "approved" | "rejected",
+    decisionReason: string | null,
+  ) {
+    if (booking.cancellationRequest?.status === "pending") {
+      booking.cancellationRequest = {
+        ...booking.cancellationRequest,
+        status,
+        decisionReason,
+        decidedAt: new Date().toISOString(),
+      };
+    }
+  }
+
+  async createCancellationRequest(
+    input: { bookingId: string; customerId: string; reason: string | null },
+    check: (booking: BookingRecord) => void,
+  ) {
+    const booking = await this.findBookingForCustomer(
+      input.bookingId,
+      input.customerId,
+    );
+    if (!booking) {
+      return null;
+    }
+    check(booking);
+    booking.cancellationRequest = {
+      status: "pending",
+      reason: input.reason,
+      decisionReason: null,
+      requestedAt: new Date().toISOString(),
+      decidedAt: null,
+    };
+    return booking;
+  }
+
+  async rejectCancellationRequest(
+    input: {
+      businessId: string;
+      bookingId: string;
+      reason: string | null;
+      decidedByUserId: string;
+    },
+    check: (booking: BookingRecord) => void,
+  ) {
+    const booking = await this.findBookingForBusiness(
+      input.bookingId,
+      input.businessId,
+    );
+    if (!booking) {
+      return null;
+    }
+    check(booking);
+    this.decideRequest(booking, "rejected", input.reason);
     return booking;
   }
 }

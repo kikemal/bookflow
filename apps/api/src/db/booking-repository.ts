@@ -1,4 +1,10 @@
-import type { BookingStatus } from "@bookflow/shared";
+import type {
+  BookingHistoryEntry,
+  BookingStatus,
+  CancellationRequest,
+  DayHours,
+} from "@bookflow/shared";
+import type { CleanerRecord } from "./auth-repository.js";
 
 export type { BookingStatus };
 
@@ -21,6 +27,25 @@ export type BookingRecord = {
   customerPhoneSnapshot: string;
   customerEmailSnapshot: string | null;
   createdAt: string;
+  assignedCleaner: { id: string; fullName: string } | null;
+  scheduledStartAt: string | null;
+  scheduledEndAt: string | null;
+  rejectionReason: string | null;
+  cancellationReason: string | null;
+  /** The open request, or else the most recent one. */
+  cancellationRequest: CancellationRequest | null;
+};
+
+/** Facts for an approval, read after the booking and cleaner are locked. */
+export type ApprovalContext = {
+  booking: BookingRecord;
+  /** Null when the cleaner does not exist in this business. */
+  cleaner: CleanerRecord | null;
+  businessHours: DayHours[];
+  cleanerHours: DayHours[];
+  unavailability: { startsAt: string; endsAt: string }[];
+  /** The cleaner's other confirmed and in-progress jobs. */
+  activeJobs: { startsAt: string; endsAt: string }[];
 };
 
 export type CreateBookingRecordInput = {
@@ -61,7 +86,7 @@ export type BookingRepository = {
     customerId: string,
   ): Promise<BookingRecord | null>;
   listBookingsByCustomerId(customerId: string): Promise<BookingRecord[]>;
-  /** Soonest requested start first. */
+  /** Soonest appointment first, using the requested start until one is scheduled. */
   listBookingsForBusiness(
     businessId: string,
     status?: BookingStatus,
@@ -76,4 +101,53 @@ export type BookingRepository = {
     changedByUserId: string | null;
     changedByRole: string;
   }): Promise<BookingRecord | null>;
+  /** Oldest change first. */
+  listStatusHistory(
+    bookingId: string,
+    businessId: string,
+  ): Promise<BookingHistoryEntry[]>;
+  /**
+   * Locks the booking and cleaner, runs `plan`, then confirms the booking. An error
+   * from `plan` aborts the approval. Null means the booking is not in this business.
+   */
+  approveBooking(
+    input: {
+      businessId: string;
+      bookingId: string;
+      cleanerId: string;
+      changedByUserId: string;
+    },
+    plan: (context: ApprovalContext) => {
+      scheduledStartAt: string;
+      scheduledEndAt: string;
+    },
+  ): Promise<BookingRecord | null>;
+  /**
+   * Rejects or cancels for the owner. `check` sees the locked booking and may throw.
+   * Cancelling also approves an open cancellation request.
+   */
+  closeBookingForBusiness(
+    input: {
+      businessId: string;
+      bookingId: string;
+      to: "rejected" | "cancelled";
+      reason: string | null;
+      changedByUserId: string;
+    },
+    check: (booking: BookingRecord) => void,
+  ): Promise<BookingRecord | null>;
+  createCancellationRequest(
+    input: { bookingId: string; customerId: string; reason: string | null },
+    check: (booking: BookingRecord) => void,
+  ): Promise<BookingRecord | null>;
+  /** Closes the open request and leaves the booking confirmed. */
+  rejectCancellationRequest(
+    input: {
+      businessId: string;
+      bookingId: string;
+      reason: string | null;
+      decidedByUserId: string;
+    },
+    check: (booking: BookingRecord) => void,
+  ): Promise<BookingRecord | null>;
 };

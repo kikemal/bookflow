@@ -4,7 +4,7 @@ BookFlow is a portfolio MVP for a multi-tenant booking and operations platform f
 
 ## Current status
 
-Phase 4 cleaner and availability management is in place. Live data still needs a configured Supabase project and applied migrations.
+Phase 5 approval, assignment, and cancellation is in place. Live data still needs a configured Supabase project and applied migrations.
 
 Implemented now:
 
@@ -22,14 +22,15 @@ Implemented now:
 - Customer booking list, booking details, and pending cancellation
 - Owner cleaner management, with cleaner accounts linked by verified email
 - Weekly business and cleaner hours, and cleaner unavailable periods
-- Owner booking queue and booking details
+- Owner booking queue and booking details with status history
+- Booking approval with cleaner assignment, schedule checks, and double-booking prevention
+- Booking rejection, owner cancellation, and cancellation requests for confirmed bookings
 - Lint, type-check, test, and build scripts
 - Environment variable examples with placeholder names only
 
 Not implemented yet:
 
 - A live Supabase project and applied production migrations
-- Owner approval, cleaner assignment, and confirmed-booking cancellation requests
 - Cleaner job progress and offline payment workflows
 
 ## Stack
@@ -102,6 +103,8 @@ npm run test
 npm run build
 npm run format
 ```
+
+`npm run test` also starts a temporary local Postgres to test the real SQL and concurrent approvals. It never connects to `DATABASE_URL`. On Windows this part needs the [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) and is skipped without it. CI always runs it.
 
 Health check:
 

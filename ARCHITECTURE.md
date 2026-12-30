@@ -129,6 +129,8 @@ Approval should:
 
 Use PostgreSQL exclusion constraints where practical for overlapping time ranges. If not used, implement a transaction-safe locking strategy and test concurrent requests. Document the chosen strategy.
 
+**Chosen strategy:** both. Approval locks the booking row, then the cleaner row (`SELECT ... FOR UPDATE`), and re-reads hours, unavailability, and active jobs before confirming. Approvals for one cleaner therefore run one at a time. The `bookings_cleaner_no_overlap` exclusion constraint is the final guard and also returns `409 SCHEDULE_CONFLICT`. Every other status change locks the booking row first. `apps/api/tests/booking-postgres.test.ts` tests concurrent approvals against a real Postgres.
+
 ## 9. Money and time
 
 - Money is integer minor units + ISO currency code.

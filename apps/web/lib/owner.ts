@@ -30,9 +30,26 @@ export type Unavailability = {
   reason: string | null;
 };
 
-export type OwnerBooking = Omit<CustomerBooking, "canCancel"> & {
+export type OwnerBooking = Omit<
+  CustomerBooking,
+  "canCancel" | "canRequestCancellation"
+> & {
   customerPhone: string;
   customerEmail: string | null;
+  cleaner: { id: string; fullName: string } | null;
+};
+
+export type BookingHistoryEntry = {
+  fromStatus: string | null;
+  toStatus: string;
+  changedByRole: string;
+  note: string | null;
+  createdAt: string;
+};
+
+export type OwnerBookingDetail = {
+  booking: OwnerBooking;
+  history: BookingHistoryEntry[];
 };
 
 export const weekdayNames = [

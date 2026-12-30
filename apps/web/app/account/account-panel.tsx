@@ -146,7 +146,10 @@ function Bookings() {
                   {formatStatus(booking.status)}
                   <span className="mt-1 block">
                     {booking.businessName} ·{" "}
-                    {formatBookingTime(booking.preferredStartAt, booking.timezone)}
+                    {formatBookingTime(
+                      booking.scheduledStartAt ?? booking.preferredStartAt,
+                      booking.timezone,
+                    )}
                   </span>
                 </Link>
               </li>

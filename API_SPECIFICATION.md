@@ -33,6 +33,7 @@ Do not expose stack traces, SQL errors, tokens, or secrets.
 | POST | `/bookings` | Create guest or signed-in customer booking |
 | POST | `/guest-bookings/access` | Exchange guest access token for limited booking access |
 | POST | `/guest-bookings/cancel` | Cancel the pending booking linked to a guest access token |
+| POST | `/guest-bookings/cancellation-requests` | Request cancellation of the confirmed booking linked to a guest access token |
 
 ### Create booking — `POST /bookings`
 
@@ -83,12 +84,12 @@ Contract details:
 - Invalid bodies return `422 VALIDATION_ERROR` with `details: [{ path, message }]`.
 - Omit `Authorization` for a guest booking. An invalid header returns `401`.
 - An inactive service, or one from another business, returns `404 SERVICE_NOT_BOOKABLE`.
-- Every customer-facing `booking` also includes `canCancel`, `businessName`, `timezone`, `preferredEndAt`, `durationMinutes`, `address`, `instructions`, `customerName`, and `createdAt`.
+- Every customer-facing `booking` also includes `canCancel`, `canRequestCancellation`, `scheduledStartAt`, `scheduledEndAt`, `rejectionReason`, `cancellationReason`, `cancellationRequest`, `businessName`, `timezone`, `preferredEndAt`, `durationMinutes`, `address`, `instructions`, `customerName`, and `createdAt`.
 - `POST /bookings` allows 20 requests and the guest routes share 30 requests per IP per 15 minutes. Exceeding this returns `429 RATE_LIMITED`.
 
-### Guest access — `POST /guest-bookings/access` and `POST /guest-bookings/cancel`
+### Guest access — `POST /guest-bookings/access`, `/cancel`, and `/cancellation-requests`
 
-Both accept `{ "token": "..." }` and return `200 { "booking": { ... } }`. Unknown, expired, or revoked tokens return `404 BOOKING_NOT_FOUND`. Tokens expire 30 days after creation. The web app passes the token in the URL fragment (`/bookings/guest#token=...`) so it is not sent to the web server.
+All accept `{ "token": "..." }` and return `{ "booking": { ... } }`. A cancellation request also accepts `reason` and returns `201`; its rules match the customer route below. Unknown, expired, or revoked tokens return `404 BOOKING_NOT_FOUND`. Tokens expire 30 days after creation. The web app passes the token in the URL fragment (`/bookings/guest#token=...`) so it is not sent to the web server.
 
 ## 3. Customer routes
 
@@ -108,6 +109,8 @@ Customer cancellation rules:
 - Confirm ownership on every request.
 - Responses are `{ "bookings": [...] }` for the list and `{ "booking": { ... } }` otherwise. A user with no bookings gets an empty list.
 - Another customer's booking returns `404 BOOKING_NOT_FOUND`. A malformed id returns `400`. Direct cancellation of a non-pending booking returns `409 BOOKING_NOT_CANCELLABLE`.
+- A cancellation request accepts `{ "reason"? }` (up to 500 characters) and returns `201`. It returns `409 CANCELLATION_REQUEST_NOT_ALLOWED` unless the booking is confirmed, and `409 CANCELLATION_ALREADY_REQUESTED` while one is open. After a rejected request, the customer may ask again.
+- `cancellationRequest` is the open or most recent request, or `null`: `{ "status", "reason", "decisionReason", "requestedAt", "decidedAt" }`.
 
 ## 4. Owner routes
 
@@ -179,7 +182,9 @@ Create body: `{ "startsAt", "endsAt", "reason"? }`, using ISO 8601 times with an
 
 ### Owner bookings
 
-`GET /owner/bookings` returns `{ "bookings": [...] }`, soonest requested start first, with an optional `?status=` filter. Each booking has the customer-facing fields except `canCancel`, plus `customerPhone` and `customerEmail`.
+`GET /owner/bookings` returns `{ "bookings": [...] }`, soonest appointment first (the scheduled start, or the requested start until one is set), with an optional `?status=` filter. Each booking has the customer-facing fields except `canCancel` and `canRequestCancellation`, plus `customerPhone`, `customerEmail`, and `cleaner` (`{ "id", "fullName" }` or `null`).
+
+`GET /owner/bookings/:bookingId` and every booking action below return `200 { "booking": { ... }, "history": [...] }`. History is oldest first: `{ "fromStatus", "toStatus", "changedByRole", "note", "createdAt" }`. An action the current status does not allow returns `409 INVALID_BOOKING_TRANSITION`. A booking from another business returns `404 BOOKING_NOT_FOUND`.
 
 ### Approve booking
 
@@ -202,6 +207,8 @@ Server must:
 - Write status history.
 - Return `409 SCHEDULE_CONFLICT` if the cleaner is no longer available.
 
+Other errors: `404 CLEANER_NOT_FOUND`, `409 CLEANER_INACTIVE`, `422 SCHEDULE_IN_PAST`, `422 OUTSIDE_BUSINESS_HOURS`, and `422 OUTSIDE_CLEANER_HOURS`. Hours are checked in the business timezone. Days without configured hours are closed.
+
 ### Reject booking
 
 `POST /owner/bookings/:bookingId/reject`
@@ -210,7 +217,21 @@ Server must:
 { "reason": "Optional explanation" }
 ```
 
-Only pending bookings can be rejected.
+Only pending bookings can be rejected. The reason is shown to the customer.
+
+### Cancel booking
+
+`POST /owner/bookings/:bookingId/cancel` accepts the same body and works for pending or confirmed bookings. An open cancellation request is closed as approved.
+
+### Decide a cancellation request
+
+`POST /owner/bookings/:bookingId/cancellation-decision`
+
+```json
+{ "decision": "approve", "reason": "Optional explanation" }
+```
+
+`approve` cancels the booking. `reject` closes the request and leaves the booking confirmed. Without an open request, this returns `409 NO_OPEN_CANCELLATION_REQUEST`.
 
 ### Record payment
 

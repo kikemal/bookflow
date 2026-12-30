@@ -37,10 +37,11 @@ export function CustomerBookingPanel({ bookingId }: { bookingId: string }) {
     };
   }, [path]);
 
-  async function onCancel() {
-    const data = await apiRequest<{ booking: CustomerBooking }>(`${path}/cancel`, {
+  async function act(action: "cancel" | "cancellation-requests", body?: object) {
+    const data = await apiRequest<{ booking: CustomerBooking }>(`${path}/${action}`, {
       method: "POST",
       token: await getAccessToken(),
+      body,
     });
     setBooking(data.booking);
   }
@@ -48,7 +49,11 @@ export function CustomerBookingPanel({ bookingId }: { bookingId: string }) {
   return (
     <div className="mt-6">
       {booking ? (
-        <BookingDetails booking={booking} onCancel={onCancel} />
+        <BookingDetails
+          booking={booking}
+          onCancel={() => act("cancel")}
+          onRequestCancellation={(reason) => act("cancellation-requests", { reason })}
+        />
       ) : signedOut ? (
         <p className="text-sm" role="status">
           <Link className="underline" href="/login">

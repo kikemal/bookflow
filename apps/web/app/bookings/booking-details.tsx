@@ -1,33 +1,48 @@
 "use client";
 
-import { useState } from "react";
+import { FormEvent, useState } from "react";
 import { errorMessage } from "@/lib/api";
 import {
+  bookingOutcomeRows,
   formatBookingTime,
   formatMoney,
   formatStatus,
   type CustomerBooking,
 } from "@/lib/booking";
+import { ErrorText, inputClass, secondaryButtonClass, SuccessText } from "../owner/ui";
 
 export function BookingDetails({
   booking,
   onCancel,
+  onRequestCancellation,
 }: {
   booking: CustomerBooking;
   onCancel: () => Promise<void>;
+  onRequestCancellation: (reason: string) => Promise<void>;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  // A pending booking is cancelled at once. A confirmed one needs the owner to agree.
+  const direct = booking.canCancel;
 
-  async function cancel() {
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setPending(true);
     setError("");
+    setMessage("");
     try {
-      await onCancel();
-      setConfirming(false);
-      setMessage("Booking cancelled.");
+      if (direct) {
+        await onCancel();
+        setMessage("Booking cancelled.");
+      } else {
+        await onRequestCancellation(reason);
+        setMessage("Request sent. The booking stays confirmed until the owner agrees.");
+      }
+      setOpen(false);
+      setReason("");
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -37,9 +52,9 @@ export function BookingDetails({
 
   const rows: [string, string][] = [
     ["Status", formatStatus(booking.status)],
+    ...bookingOutcomeRows(booking),
     ["Business", booking.businessName],
     ["Preferred start", formatBookingTime(booking.preferredStartAt, booking.timezone)],
-    ["Estimated end", formatBookingTime(booking.preferredEndAt, booking.timezone)],
     ["Duration", `${booking.durationMinutes} minutes`],
     ["Price", formatMoney(booking.priceMinor, booking.currency)],
     ["Customer", booking.customerName],
@@ -58,49 +73,63 @@ export function BookingDetails({
           </div>
         ))}
       </dl>
-      {booking.canCancel ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {confirming ? (
-            <>
-              <span>Cancel this booking?</span>
-              <button
-                className="rounded-lg bg-red-700 px-4 py-2 font-medium text-white disabled:opacity-60"
-                type="button"
-                disabled={pending}
-                onClick={() => void cancel()}
-              >
-                {pending ? "Cancelling..." : "Yes, cancel booking"}
-              </button>
-              <button
-                className="rounded-lg border border-zinc-300 px-4 py-2 dark:border-zinc-700"
-                type="button"
-                disabled={pending}
-                onClick={() => setConfirming(false)}
-              >
-                Keep booking
-              </button>
-            </>
+      {direct || booking.canRequestCancellation ? (
+        <div className="mt-4">
+          {open ? (
+            <form className="space-y-3" onSubmit={onSubmit}>
+              <p>
+                {direct
+                  ? "Cancel this booking?"
+                  : "This booking is confirmed, so the business must agree to cancel it."}
+              </p>
+              {direct ? null : (
+                <label className="block">
+                  Reason (optional)
+                  <textarea
+                    className={inputClass}
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    maxLength={500}
+                  />
+                </label>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className="rounded-lg bg-red-700 px-4 py-2 font-medium text-white disabled:opacity-60"
+                  type="submit"
+                  disabled={pending}
+                >
+                  {pending
+                    ? "Sending..."
+                    : direct
+                      ? "Yes, cancel booking"
+                      : "Send request"}
+                </button>
+                <button
+                  className={secondaryButtonClass}
+                  type="button"
+                  disabled={pending}
+                  onClick={() => setOpen(false)}
+                >
+                  Keep booking
+                </button>
+              </div>
+            </form>
           ) : (
             <button
-              className="rounded-lg border border-zinc-300 px-4 py-2 dark:border-zinc-700"
+              className={secondaryButtonClass}
               type="button"
-              onClick={() => setConfirming(true)}
+              onClick={() => setOpen(true)}
             >
-              Cancel pending booking
+              {direct ? "Cancel pending booking" : "Request cancellation"}
             </button>
           )}
         </div>
       ) : null}
-      {message ? (
-        <p className="mt-3" role="status">
-          {message}
-        </p>
-      ) : null}
-      {error ? (
-        <p className="mt-3 text-red-700 dark:text-red-400" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <div className="mt-3 empty:hidden">
+        <SuccessText>{message}</SuccessText>
+        <ErrorText>{error}</ErrorText>
+      </div>
     </section>
   );
 }

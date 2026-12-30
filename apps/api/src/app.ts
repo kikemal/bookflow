@@ -92,6 +92,11 @@ export function createApp(deps: AppDeps = {}) {
     guestAccessLimit,
     asyncHandler(bookingController.cancelGuest),
   );
+  app.post(
+    "/api/v1/guest-bookings/cancellation-requests",
+    guestAccessLimit,
+    asyncHandler(bookingController.requestGuestCancellation),
+  );
   app.get(
     "/api/v1/customer/bookings",
     requireAuth,
@@ -106,6 +111,11 @@ export function createApp(deps: AppDeps = {}) {
     "/api/v1/customer/bookings/:bookingId/cancel",
     requireAuth,
     asyncHandler(bookingController.cancelMine),
+  );
+  app.post(
+    "/api/v1/customer/bookings/:bookingId/cancellation-requests",
+    requireAuth,
+    asyncHandler(bookingController.requestMyCancellation),
   );
 
   app.get("/api/v1/me", requireAuth, getMe);
@@ -163,6 +173,19 @@ export function createApp(deps: AppDeps = {}) {
     authorize("owner"),
     asyncHandler(ownerBookings.get),
   );
+  for (const [path, handler] of [
+    ["approve", ownerBookings.approve],
+    ["reject", ownerBookings.reject],
+    ["cancel", ownerBookings.cancel],
+    ["cancellation-decision", ownerBookings.decideCancellation],
+  ] as const) {
+    app.post(
+      `/api/v1/owner/bookings/:bookingId/${path}`,
+      requireAuth,
+      authorize("owner"),
+      asyncHandler(handler),
+    );
+  }
   app.use(
     "/api/v1/owner",
     requireAuth,

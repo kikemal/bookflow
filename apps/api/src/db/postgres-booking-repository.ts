@@ -1,15 +1,28 @@
+import type { BookingHistoryEntry, CancellationRequest } from "@bookflow/shared";
 import type pg from "pg";
+import { scheduleConflict } from "../modules/bookings/schedule.js";
 import type {
+  ApprovalContext,
   BookingRecord,
   BookingRepository,
   BookingStatus,
   CreateBookingRecordInput,
   GuestAccessRecord,
 } from "./booking-repository.js";
+import { cleanerColumns, mapCleaner } from "./postgres-auth-repository.js";
+import { mapDay } from "./postgres-team-repository.js";
 import { getPool, inTransaction } from "./postgres.js";
 
 function toIso(value: unknown) {
   return new Date(value as string | Date).toISOString();
+}
+
+function toIsoOrNull(value: unknown) {
+  return value ? toIso(value) : null;
+}
+
+function mapPeriod(row: Record<string, unknown>) {
+  return { startsAt: toIso(row.starts_at), endsAt: toIso(row.ends_at) };
 }
 
 function mapBooking(row: Record<string, unknown>): BookingRecord {
@@ -32,6 +45,22 @@ function mapBooking(row: Record<string, unknown>): BookingRecord {
     customerPhoneSnapshot: String(row.customer_phone_snapshot),
     customerEmailSnapshot: (row.customer_email_snapshot as string | null) ?? null,
     createdAt: toIso(row.created_at),
+    assignedCleaner: row.assigned_cleaner_id
+      ? { id: String(row.assigned_cleaner_id), fullName: String(row.cleaner_name) }
+      : null,
+    scheduledStartAt: toIsoOrNull(row.scheduled_start_at),
+    scheduledEndAt: toIsoOrNull(row.scheduled_end_at),
+    rejectionReason: (row.rejection_reason as string | null) ?? null,
+    cancellationReason: (row.cancellation_reason as string | null) ?? null,
+    cancellationRequest: row.request_status
+      ? {
+          status: row.request_status as CancellationRequest["status"],
+          reason: (row.request_reason as string | null) ?? null,
+          decisionReason: (row.request_decision_reason as string | null) ?? null,
+          requestedAt: toIso(row.request_requested_at),
+          decidedAt: toIsoOrNull(row.request_decided_at),
+        }
+      : null,
   };
 }
 
@@ -41,11 +70,130 @@ function selectBookings(source: string) {
       b.requested_start_at, b.service_name_snapshot, b.price_minor_snapshot,
       b.currency_snapshot, b.duration_minutes_snapshot, b.address_snapshot,
       b.instructions, b.customer_name_snapshot, b.customer_phone_snapshot,
-      b.customer_email_snapshot, b.created_at,
-      biz.name AS business_name, biz.timezone AS business_timezone
+      b.customer_email_snapshot, b.created_at, b.assigned_cleaner_id,
+      b.scheduled_start_at, b.scheduled_end_at, b.rejection_reason,
+      biz.name AS business_name, biz.timezone AS business_timezone,
+      c.full_name AS cleaner_name,
+      (SELECT h.note FROM booking_status_history h
+       WHERE h.booking_id = b.id AND h.to_status = 'cancelled'
+       LIMIT 1) AS cancellation_reason,
+      r.status AS request_status, r.reason AS request_reason,
+      r.decision_reason AS request_decision_reason,
+      r.requested_at AS request_requested_at, r.decided_at AS request_decided_at
     FROM ${source} b
     JOIN businesses biz ON biz.id = b.business_id
+    LEFT JOIN cleaners c ON c.id = b.assigned_cleaner_id
+    LEFT JOIN LATERAL (
+      SELECT * FROM cancellation_requests cr
+      WHERE cr.booking_id = b.id
+      ORDER BY cr.status = 'pending' DESC, cr.requested_at DESC
+      LIMIT 1
+    ) r ON true
   `;
+}
+
+/**
+ * Locks the booking row, then reads it. Every status change starts here, so changes to
+ * one booking run one at a time and each sees the result of the previous one.
+ */
+async function lockBooking(
+  client: pg.PoolClient,
+  bookingId: string,
+  scope: { businessId: string } | { customerId: string },
+) {
+  const [column, scopeId] =
+    "businessId" in scope
+      ? ["business_id", scope.businessId]
+      : ["customer_id", scope.customerId];
+  const locked = await client.query(
+    `SELECT 1 FROM bookings WHERE id = $1 AND ${column} = $2 FOR UPDATE`,
+    [bookingId, scopeId],
+  );
+  return locked.rows[0] ? readBooking(client, bookingId) : null;
+}
+
+async function readBooking(client: pg.PoolClient, bookingId: string) {
+  const result = await client.query(`${selectBookings("bookings")} WHERE b.id = $1`, [
+    bookingId,
+  ]);
+  return mapBooking(result.rows[0]);
+}
+
+async function addHistory(
+  client: pg.PoolClient,
+  booking: BookingRecord,
+  to: BookingStatus,
+  changedByUserId: string,
+  note: string | null,
+) {
+  await client.query(
+    `INSERT INTO booking_status_history (
+       business_id, booking_id, from_status, to_status,
+       changed_by_user_id, changed_by_role, note
+     ) VALUES ($1, $2, $3, $4, $5, 'owner', $6)`,
+    [booking.businessId, booking.id, booking.status, to, changedByUserId, note],
+  );
+}
+
+/** Reads the facts for an approval. The cleaner lock is held until commit. */
+async function readApprovalContext(
+  client: pg.PoolClient,
+  booking: BookingRecord,
+  cleanerId: string,
+): Promise<ApprovalContext> {
+  // FOR UPDATE also blocks deactivation and new unavailable periods for this cleaner.
+  const cleaner = await client.query(
+    `SELECT ${cleanerColumns} FROM cleaners
+     WHERE id = $1 AND business_id = $2 FOR UPDATE`,
+    [cleanerId, booking.businessId],
+  );
+  if (!cleaner.rows[0]) {
+    return {
+      booking,
+      cleaner: null,
+      businessHours: [],
+      cleanerHours: [],
+      unavailability: [],
+      activeJobs: [],
+    };
+  }
+
+  const businessHours = await client.query(
+    `SELECT weekday, opens_at AS starts_at, closes_at AS ends_at,
+            NOT is_closed AS is_open
+     FROM business_hours WHERE business_id = $1`,
+    [booking.businessId],
+  );
+  const cleanerHours = await client.query(
+    `SELECT weekday, starts_at, ends_at, is_working AS is_open
+     FROM cleaner_working_hours WHERE cleaner_id = $1`,
+    [cleanerId],
+  );
+  const unavailability = await client.query(
+    `SELECT starts_at, ends_at FROM cleaner_unavailability
+     WHERE cleaner_id = $1 AND business_id = $2 AND ends_at > NOW()`,
+    [cleanerId, booking.businessId],
+  );
+  const activeJobs = await client.query(
+    `SELECT scheduled_start_at AS starts_at, scheduled_end_at AS ends_at
+     FROM bookings
+     WHERE assigned_cleaner_id = $1 AND business_id = $2 AND id <> $3
+       AND status IN ('confirmed', 'in_progress') AND scheduled_end_at > NOW()`,
+    [cleanerId, booking.businessId, booking.id],
+  );
+  return {
+    booking,
+    cleaner: mapCleaner(cleaner.rows[0]),
+    businessHours: businessHours.rows.map(mapDay),
+    cleanerHours: cleanerHours.rows.map(mapDay),
+    unavailability: unavailability.rows.map(mapPeriod),
+    activeJobs: activeJobs.rows.map(mapPeriod),
+  };
+}
+
+function isOverlapViolation(error: unknown) {
+  const { code, constraint } = (error ?? {}) as { code?: string; constraint?: string };
+  return code === "23P01" && constraint === "bookings_cleaner_no_overlap";
 }
 
 async function resolveCustomerId(
@@ -175,7 +323,7 @@ export class PostgresBookingRepository implements BookingRepository {
     const result = await getPool().query(
       `${selectBookings("bookings")}
        WHERE b.business_id = $1 AND ($2::text IS NULL OR b.status = $2::text)
-       ORDER BY b.requested_start_at, b.id`,
+       ORDER BY COALESCE(b.scheduled_start_at, b.requested_start_at), b.id`,
       [businessId, status ?? null],
     );
     return result.rows.map(mapBooking);
@@ -187,6 +335,173 @@ export class PostgresBookingRepository implements BookingRepository {
       [bookingId, businessId],
     );
     return result.rows[0] ? mapBooking(result.rows[0]) : null;
+  }
+
+  async listStatusHistory(
+    bookingId: string,
+    businessId: string,
+  ): Promise<BookingHistoryEntry[]> {
+    const result = await getPool().query(
+      `SELECT from_status, to_status, changed_by_role, note, created_at
+       FROM booking_status_history
+       WHERE booking_id = $1 AND business_id = $2
+       ORDER BY created_at`,
+      [bookingId, businessId],
+    );
+    return result.rows.map((row) => ({
+      fromStatus: (row.from_status as BookingStatus | null) ?? null,
+      toStatus: row.to_status as BookingStatus,
+      changedByRole: String(row.changed_by_role),
+      note: (row.note as string | null) ?? null,
+      createdAt: toIso(row.created_at),
+    }));
+  }
+
+  async approveBooking(
+    input: {
+      businessId: string;
+      bookingId: string;
+      cleanerId: string;
+      changedByUserId: string;
+    },
+    plan: (context: ApprovalContext) => {
+      scheduledStartAt: string;
+      scheduledEndAt: string;
+    },
+  ) {
+    try {
+      return await inTransaction(async (client) => {
+        const booking = await lockBooking(client, input.bookingId, input);
+        if (!booking) {
+          return null;
+        }
+        const schedule = plan(
+          await readApprovalContext(client, booking, input.cleanerId),
+        );
+        await client.query(
+          `UPDATE bookings
+           SET status = 'confirmed', assigned_cleaner_id = $3,
+               scheduled_start_at = $4, scheduled_end_at = $5
+           WHERE id = $1 AND business_id = $2`,
+          [
+            booking.id,
+            input.businessId,
+            input.cleanerId,
+            schedule.scheduledStartAt,
+            schedule.scheduledEndAt,
+          ],
+        );
+        await addHistory(client, booking, "confirmed", input.changedByUserId, null);
+        return readBooking(client, booking.id);
+      });
+    } catch (error) {
+      // The lock already prevents this. The constraint covers writes outside this code.
+      if (isOverlapViolation(error)) {
+        throw scheduleConflict("This cleaner already has a job at that time.");
+      }
+      throw error;
+    }
+  }
+
+  async closeBookingForBusiness(
+    input: {
+      businessId: string;
+      bookingId: string;
+      to: "rejected" | "cancelled";
+      reason: string | null;
+      changedByUserId: string;
+    },
+    check: (booking: BookingRecord) => void,
+  ) {
+    return inTransaction(async (client) => {
+      const booking = await lockBooking(client, input.bookingId, input);
+      if (!booking) {
+        return null;
+      }
+      check(booking);
+      if (input.to === "rejected") {
+        await client.query(
+          `UPDATE bookings SET status = 'rejected', rejection_reason = $3
+           WHERE id = $1 AND business_id = $2`,
+          [booking.id, input.businessId, input.reason],
+        );
+      } else {
+        // An approved request is recorded as the customer's cancellation.
+        const approved = await client.query(
+          `UPDATE cancellation_requests
+           SET status = 'approved', decision_reason = $2,
+               decided_by_user_id = $3, decided_at = NOW()
+           WHERE booking_id = $1 AND status = 'pending'`,
+          [booking.id, input.reason, input.changedByUserId],
+        );
+        await client.query(
+          `UPDATE bookings
+           SET status = 'cancelled', cancelled_at = NOW(),
+               cancelled_by_role = CASE
+                 WHEN NOT $3::boolean THEN 'owner'
+                 WHEN EXISTS (
+                   SELECT 1 FROM customers cu
+                   WHERE cu.id = bookings.customer_id AND cu.auth_user_id IS NOT NULL
+                 ) THEN 'customer'
+                 ELSE 'guest'
+               END
+           WHERE id = $1 AND business_id = $2`,
+          [booking.id, input.businessId, Boolean(approved.rowCount)],
+        );
+      }
+      await addHistory(client, booking, input.to, input.changedByUserId, input.reason);
+      return readBooking(client, booking.id);
+    });
+  }
+
+  async createCancellationRequest(
+    input: { bookingId: string; customerId: string; reason: string | null },
+    check: (booking: BookingRecord) => void,
+  ) {
+    return inTransaction(async (client) => {
+      const booking = await lockBooking(client, input.bookingId, {
+        customerId: input.customerId,
+      });
+      if (!booking) {
+        return null;
+      }
+      check(booking);
+      await client.query(
+        `INSERT INTO cancellation_requests
+           (booking_id, requested_by_customer_id, status, reason)
+         VALUES ($1, $2, 'pending', $3)`,
+        [booking.id, input.customerId, input.reason],
+      );
+      return readBooking(client, booking.id);
+    });
+  }
+
+  async rejectCancellationRequest(
+    input: {
+      businessId: string;
+      bookingId: string;
+      reason: string | null;
+      decidedByUserId: string;
+    },
+    check: (booking: BookingRecord) => void,
+  ) {
+    return inTransaction(async (client) => {
+      const booking = await lockBooking(client, input.bookingId, {
+        businessId: input.businessId,
+      });
+      if (!booking) {
+        return null;
+      }
+      check(booking);
+      await client.query(
+        `UPDATE cancellation_requests
+         SET status = 'rejected', decision_reason = $2,
+             decided_by_user_id = $3, decided_at = NOW()
+         WHERE booking_id = $1 AND status = 'pending'`,
+        [booking.id, input.reason, input.decidedByUserId],
+      );
+      return readBooking(client, booking.id);
+    });
   }
 
   async cancelPendingBooking(input: {

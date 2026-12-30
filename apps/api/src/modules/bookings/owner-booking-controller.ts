@@ -1,19 +1,28 @@
-import { bookingIdSchema, ownerBookingsQuerySchema } from "@bookflow/shared";
+import { ownerBookingsQuerySchema } from "@bookflow/shared";
 import type { Request, Response } from "express";
-import type { BookingRecord, BookingRepository } from "../../db/booking-repository.js";
+import type { BookingRepository } from "../../db/booking-repository.js";
 import { AppError } from "../../errors.js";
 import { requireBusinessId } from "../../middleware/authorize.js";
 import { parse } from "../../utils/validate.js";
-import { toPublicBooking } from "./booking-service.js";
+import {
+  approveBooking,
+  closeBooking,
+  decideCancellation,
+  getOwnerBooking,
+  toOwnerBooking,
+  type OwnerScope,
+} from "./owner-booking-service.js";
 
-function toOwnerBooking(booking: BookingRecord) {
-  return {
-    ...toPublicBooking(booking),
-    // canCancel describes the customer's rights, so it is left out of the JSON.
-    canCancel: undefined,
-    customerPhone: booking.customerPhoneSnapshot,
-    customerEmail: booking.customerEmailSnapshot,
-  };
+function ownerScope(req: Request): OwnerScope {
+  if (!req.auth) {
+    throw new AppError(401, "UNAUTHENTICATED", "Sign in to continue.");
+  }
+  return { userId: req.auth.user.id, businessId: requireBusinessId(req) };
+}
+
+function send(res: Response, body: unknown) {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(body);
 }
 
 export function createOwnerBookingController(bookings: BookingRepository) {
@@ -24,21 +33,41 @@ export function createOwnerBookingController(bookings: BookingRepository) {
         requireBusinessId(req),
         status,
       );
-      res.setHeader("Cache-Control", "no-store");
-      res.json({ bookings: records.map(toOwnerBooking) });
+      send(res, { bookings: records.map(toOwnerBooking) });
     },
 
     async get(req: Request, res: Response) {
-      const bookingId = parse(bookingIdSchema, req.params.bookingId, 400);
-      const booking = await bookings.findBookingForBusiness(
-        bookingId,
-        requireBusinessId(req),
+      const { bookingId } = req.params;
+      send(res, await getOwnerBooking(bookings, ownerScope(req), bookingId));
+    },
+
+    async approve(req: Request, res: Response) {
+      const { bookingId } = req.params;
+      send(res, await approveBooking(bookings, ownerScope(req), bookingId, req.body));
+    },
+
+    async reject(req: Request, res: Response) {
+      const { bookingId } = req.params;
+      send(
+        res,
+        await closeBooking(bookings, ownerScope(req), bookingId, "rejected", req.body),
       );
-      if (!booking) {
-        throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found.");
-      }
-      res.setHeader("Cache-Control", "no-store");
-      res.json({ booking: toOwnerBooking(booking) });
+    },
+
+    async cancel(req: Request, res: Response) {
+      const { bookingId } = req.params;
+      send(
+        res,
+        await closeBooking(bookings, ownerScope(req), bookingId, "cancelled", req.body),
+      );
+    },
+
+    async decideCancellation(req: Request, res: Response) {
+      const { bookingId } = req.params;
+      send(
+        res,
+        await decideCancellation(bookings, ownerScope(req), bookingId, req.body),
+      );
     },
   };
 }

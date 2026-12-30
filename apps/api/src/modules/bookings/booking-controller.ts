@@ -9,6 +9,8 @@ import {
   createBooking,
   getCustomerBooking,
   listCustomerBookings,
+  requestCustomerCancellation,
+  requestGuestCancellation,
 } from "./booking-service.js";
 
 function requireUserId(req: Request) {
@@ -37,6 +39,21 @@ export function createBookingController(
     },
     async cancelGuest(req: Request, res: Response) {
       send(res, await cancelGuestBooking(bookings, req.body));
+    },
+    async requestGuestCancellation(req: Request, res: Response) {
+      send(res, await requestGuestCancellation(bookings, req.body), 201);
+    },
+    async requestMyCancellation(req: Request, res: Response) {
+      send(
+        res,
+        await requestCustomerCancellation(
+          bookings,
+          requireUserId(req),
+          String(req.params.bookingId),
+          req.body,
+        ),
+        201,
+      );
     },
     async listMine(req: Request, res: Response) {
       send(res, await listCustomerBookings(bookings, requireUserId(req)));

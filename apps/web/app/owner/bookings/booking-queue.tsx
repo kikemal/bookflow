@@ -55,8 +55,17 @@ export function BookingQueue() {
                 {booking.serviceName} for {booking.customerName}
               </Link>
               <p className="mt-1">
-                {formatBookingTime(booking.preferredStartAt, booking.timezone)}
+                {formatBookingTime(
+                  booking.scheduledStartAt ?? booking.preferredStartAt,
+                  booking.timezone,
+                )}
+                {booking.cleaner ? ` · ${booking.cleaner.fullName}` : ""}
               </p>
+              {booking.cancellationRequest?.status === "pending" ? (
+                <p className="mt-1 font-medium text-amber-800 dark:text-amber-300">
+                  The customer asked to cancel
+                </p>
+              ) : null}
               <p className="mt-1 break-words text-zinc-600 dark:text-zinc-400">
                 {formatStatus(booking.status)} · {booking.address}
               </p>

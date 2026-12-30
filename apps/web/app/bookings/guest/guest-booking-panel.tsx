@@ -5,10 +5,14 @@ import { apiRequest, errorMessage } from "@/lib/api";
 import { tokenFromHash, type CustomerBooking } from "@/lib/booking";
 import { BookingDetails } from "../booking-details";
 
-function guestRequest(action: "access" | "cancel", token: string) {
+function guestRequest(
+  action: "access" | "cancel" | "cancellation-requests",
+  token: string,
+  reason?: string,
+) {
   return apiRequest<{ booking: CustomerBooking }>(`/api/v1/guest-bookings/${action}`, {
     method: "POST",
-    body: { token },
+    body: { token, reason },
   });
 }
 
@@ -80,6 +84,18 @@ export function GuestBookingPanel() {
     setLoaded({ token: loaded.token, booking });
   }
 
+  async function onRequestCancellation(reason: string) {
+    if (!loaded) {
+      return;
+    }
+    const { booking } = await guestRequest(
+      "cancellation-requests",
+      loaded.token,
+      reason,
+    );
+    setLoaded({ token: loaded.token, booking });
+  }
+
   return (
     <div className="mt-6 space-y-4">
       <form className="space-y-3" onSubmit={onSubmit}>
@@ -113,6 +129,7 @@ export function GuestBookingPanel() {
           key={loaded.booking.id}
           booking={loaded.booking}
           onCancel={onCancel}
+          onRequestCancellation={onRequestCancellation}
         />
       ) : !error && !loading ? (
         <p className="text-sm text-zinc-600 dark:text-zinc-400" role="status">

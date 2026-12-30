@@ -1,0 +1,319 @@
+import { existsSync } from "node:fs";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { createServer, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import EmbeddedPostgres from "embedded-postgres";
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { PostgresBookingRepository } from "../src/db/postgres-booking-repository.js";
+import { getPool } from "../src/db/postgres.js";
+import { createFakeVerifier } from "./helpers.js";
+
+/**
+ * Runs the real SQL against a throwaway local Postgres. It never uses the DATABASE_URL
+ * from .env, so it cannot touch Supabase.
+ */
+const OWNER = "aaaaaaaa-0000-4000-8000-000000000001";
+const CUSTOMER = "aaaaaaaa-0000-4000-8000-000000000002";
+
+const migrationsDir = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../supabase/migrations",
+);
+const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+const at = (time: string) => `${day}T${time}:00+03:00`;
+const allWeek = Array.from({ length: 7 }, (_, weekday) => ({
+  weekday,
+  isOpen: true,
+  start: "08:00",
+  end: "17:00",
+}));
+
+// Postgres for Windows needs the Visual C++ runtime. CI runs on Linux and never skips.
+const missingRuntime =
+  process.platform === "win32" &&
+  !(process.env.PATH ?? "")
+    .split(path.delimiter)
+    .some((dir) => dir && existsSync(path.join(dir, "vcruntime140.dll")));
+if (missingRuntime) {
+  console.warn(
+    "Skipping the Postgres tests: install the Microsoft Visual C++ Redistributable (x64) to run them.",
+  );
+}
+
+let server: EmbeddedPostgres;
+let dataDir: string;
+let previousUrl: string | undefined;
+let app: ReturnType<typeof createApp>;
+let serviceId: string;
+let businessId: string;
+let cleaners: string[];
+
+async function freePort() {
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const { port } = probe.address() as AddressInfo;
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+
+function call(
+  method: "get" | "post" | "put",
+  url: string,
+  body?: object,
+  token = "owner",
+) {
+  const agent = request(app);
+  const pending = agent[method](`/api/v1${url}`);
+  if (token) pending.set("Authorization", `Bearer ${token}`);
+  return body ? pending.send(body) : pending;
+}
+
+async function book(token = "customer") {
+  const created = await call(
+    "post",
+    "/bookings",
+    {
+      businessSlug: "nile-clean",
+      serviceId,
+      preferredStartAt: at("10:00"),
+      customer: { fullName: "Example Customer", phone: "+251911000099" },
+      serviceAddress: "Bole, Addis Ababa",
+    },
+    token,
+  );
+  expect(created.status).toBe(201);
+  return {
+    id: created.body.booking.id as string,
+    guestToken: created.body.guestAccessToken as string,
+  };
+}
+
+function approve(id: string, cleanerId = cleaners[0], time = "10:00") {
+  return call("post", `/owner/bookings/${id}/approve`, {
+    cleanerId,
+    scheduledStartAt: at(time),
+  });
+}
+
+function tally(responses: { status: number; body: { error?: { code: string } } }[]) {
+  return responses
+    .map((response) => response.body.error?.code ?? String(response.status))
+    .sort();
+}
+
+describe.skipIf(missingRuntime)("bookings on Postgres", { timeout: 30_000 }, () => {
+  beforeAll(async () => {
+    dataDir = await mkdtemp(path.join(tmpdir(), "bookflow-pg-"));
+    const port = await freePort();
+    server = new EmbeddedPostgres({
+      databaseDir: path.join(dataDir, "data"),
+      port,
+      user: "postgres",
+      password: "postgres",
+      persistent: false,
+      initdbFlags: ["--encoding=UTF8", "--locale=C"],
+      onLog: () => {},
+      onError: () => {},
+    });
+    await server.initialise();
+    await server.start();
+    previousUrl = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${port}/postgres`;
+    for (const file of (await readdir(migrationsDir)).sort()) {
+      await getPool().query(await readFile(path.join(migrationsDir, file), "utf8"));
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await getPool().end();
+    await server.stop();
+    if (previousUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousUrl;
+    await rm(dataDir, { recursive: true, force: true });
+  }, 60_000);
+
+  beforeEach(async () => {
+    await getPool().query("TRUNCATE businesses, customers CASCADE");
+    app = createApp({
+      tokenVerifier: createFakeVerifier({
+        owner: { id: OWNER, email: "owner@example.com" },
+        customer: { id: CUSTOMER, email: "customer@example.com" },
+      }),
+    });
+    const business = await call("post", "/owner/onboarding", {
+      name: "Nile Clean",
+      slug: "nile-clean",
+      phone: "+251911000001",
+    });
+    businessId = business.body.business.id;
+    const service = await call("post", "/owner/services", {
+      name: "Home cleaning",
+      priceMinor: 120000,
+      durationMinutes: 120,
+    });
+    serviceId = service.body.service.id;
+    await call("put", "/owner/business-hours", { hours: allWeek });
+    cleaners = [];
+    for (const fullName of ["Cleaner One", "Cleaner Two"]) {
+      const cleaner = await call("post", "/owner/cleaners", {
+        fullName,
+        phone: "+251911000002",
+      });
+      const { id } = cleaner.body.cleaner;
+      await call("put", `/owner/cleaners/${id}/working-hours`, { hours: allWeek });
+      cleaners.push(id);
+    }
+  });
+
+  it("lets only one of several concurrent overlapping approvals win", async () => {
+    const ids = [];
+    for (let i = 0; i < 6; i += 1) ids.push((await book()).id);
+    const times = ["10:00", "10:30", "11:00", "11:30", "10:00", "11:59"];
+    const responses = await Promise.all(
+      ids.map((id, index) => approve(id, cleaners[0], times[index])),
+    );
+    // Every pair of these two-hour jobs overlaps, so one winner is the only valid result.
+    expect(tally(responses)).toEqual(["200", ...Array(5).fill("SCHEDULE_CONFLICT")]);
+    const confirmed = await getPool().query(
+      "SELECT 1 FROM bookings WHERE status = 'confirmed'",
+    );
+    expect(confirmed.rowCount).toBe(1);
+  });
+
+  it("approves a booking once when two cleaners are assigned at the same time", async () => {
+    const { id } = await book();
+    const responses = await Promise.all(
+      cleaners.map((cleaner) => approve(id, cleaner)),
+    );
+    expect(tally(responses)).toEqual(["200", "INVALID_BOOKING_TRANSITION"]);
+    const history = await getPool().query(
+      "SELECT 1 FROM booking_status_history WHERE to_status = 'confirmed'",
+    );
+    expect(history.rowCount).toBe(1);
+  });
+
+  it("settles a customer cancelling while the owner approves", async () => {
+    const { id } = await book();
+    const [approved, cancelled] = await Promise.all([
+      approve(id),
+      call("post", `/customer/bookings/${id}/cancel`, undefined, "customer"),
+    ]);
+    expect([approved.status, cancelled.status].sort()).toEqual([200, 409]);
+    const { booking } = (await call("get", `/owner/bookings/${id}`)).body;
+    expect(booking.status).toBe(approved.status === 200 ? "confirmed" : "cancelled");
+  });
+
+  it("falls back to the database constraint if the overlap check is skipped", async () => {
+    const [first, second] = [await book(), await book()];
+    await approve(first.id);
+    const attempt = new PostgresBookingRepository().approveBooking(
+      {
+        businessId,
+        bookingId: second.id,
+        cleanerId: cleaners[0],
+        changedByUserId: OWNER,
+      },
+      () => ({
+        scheduledStartAt: new Date(at("11:00")).toISOString(),
+        scheduledEndAt: new Date(at("13:00")).toISOString(),
+      }),
+    );
+    await expect(attempt).rejects.toMatchObject({ code: "SCHEDULE_CONFLICT" });
+    const { booking } = (await call("get", `/owner/bookings/${second.id}`)).body;
+    expect(booking).toMatchObject({ status: "pending", cleaner: null });
+  });
+
+  it("reads hours and unavailable periods, and allows back-to-back jobs", async () => {
+    const [first, second] = [await book(), await book()];
+    await call("post", `/owner/cleaners/${cleaners[0]}/unavailability`, {
+      startsAt: at("08:00"),
+      endsAt: at("10:00"),
+    });
+    expect(tally([await approve(first.id, cleaners[0], "09:00")])).toEqual([
+      "SCHEDULE_CONFLICT",
+    ]);
+    expect(tally([await approve(first.id, cleaners[0], "15:30")])).toEqual([
+      "OUTSIDE_BUSINESS_HOURS",
+    ]);
+    expect((await approve(first.id)).status).toBe(200);
+    expect((await approve(second.id, cleaners[0], "12:00")).status).toBe(200);
+  });
+
+  it("runs the cancellation request flow and records who cancelled", async () => {
+    const { id } = await book();
+    await approve(id);
+    const ask = () =>
+      call(
+        "post",
+        `/customer/bookings/${id}/cancellation-requests`,
+        { reason: "Travelling" },
+        "customer",
+      );
+    const decide = (decision: string, reason: string) =>
+      call("post", `/owner/bookings/${id}/cancellation-decision`, { decision, reason });
+
+    expect(tally(await Promise.all([ask(), ask()]))).toEqual([
+      "201",
+      "CANCELLATION_ALREADY_REQUESTED",
+    ]);
+    const kept = await decide("reject", "Too late");
+    expect(kept.body.booking).toMatchObject({
+      status: "confirmed",
+      cancellationRequest: { status: "rejected", decisionReason: "Too late" },
+    });
+
+    await ask();
+    const done = await decide("approve", "Agreed");
+    expect(done.body.booking).toMatchObject({
+      status: "cancelled",
+      cancellationReason: "Agreed",
+      cancellationRequest: { status: "approved", reason: "Travelling" },
+    });
+    expect(
+      done.body.history.map((entry: { toStatus: string }) => entry.toStatus),
+    ).toEqual(["pending", "confirmed", "cancelled"]);
+    const row = await getPool().query(
+      "SELECT cancelled_by_role, cancelled_at FROM bookings WHERE id = $1",
+      [id],
+    );
+    expect(row.rows[0].cancelled_by_role).toBe("customer");
+    expect(row.rows[0].cancelled_at).toBeInstanceOf(Date);
+  });
+
+  it("records guest and owner cancellations and stores a rejection reason", async () => {
+    const guest = await book("");
+    await approve(guest.id);
+    const asked = await call(
+      "post",
+      "/guest-bookings/cancellation-requests",
+      { token: guest.guestToken },
+      "",
+    );
+    expect(asked.status).toBe(201);
+    await call("post", `/owner/bookings/${guest.id}/cancel`);
+
+    const direct = await book();
+    await call("post", `/owner/bookings/${direct.id}/cancel`, { reason: "Ill" });
+    const roles = await getPool().query(
+      "SELECT id, cancelled_by_role AS role FROM bookings",
+    );
+    const roleOf = (id: string) => roles.rows.find((row) => row.id === id).role;
+    expect(roleOf(guest.id)).toBe("guest");
+    expect(roleOf(direct.id)).toBe("owner");
+
+    const rejected = await book();
+    const response = await call("post", `/owner/bookings/${rejected.id}/reject`, {
+      reason: "Fully booked",
+    });
+    expect(response.body.booking).toMatchObject({
+      status: "rejected",
+      rejectionReason: "Fully booked",
+    });
+    const list = await call("get", "/owner/bookings");
+    expect(list.body.bookings).toHaveLength(3);
+  });
+});
