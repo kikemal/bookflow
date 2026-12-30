@@ -5,6 +5,7 @@ import {
   createSupabaseTokenVerifier,
   type TokenVerifier,
 } from "./auth/token-verifier.js";
+import { getTrustProxyHops } from "./config.js";
 import type { AuthRepository } from "./db/auth-repository.js";
 import type { BookingRepository } from "./db/booking-repository.js";
 import type { CatalogRepository } from "./db/catalog-repository.js";
@@ -19,6 +20,7 @@ import { errorHandler } from "./middleware/error-handler.js";
 import { optionalAuthenticate } from "./middleware/optional-authenticate.js";
 import { rateLimit } from "./middleware/rate-limit.js";
 import { requestId } from "./middleware/request-id.js";
+import { securityHeaders } from "./middleware/security-headers.js";
 import { getMe } from "./modules/auth/auth-controller.js";
 import { createBookingController } from "./modules/bookings/booking-controller.js";
 import { createOwnerBookingController } from "./modules/bookings/owner-booking-controller.js";
@@ -59,7 +61,9 @@ export function createApp(deps: AppDeps = {}) {
   const guestAccessLimit = rateLimit(30, 15 * 60 * 1000);
 
   app.disable("x-powered-by");
+  app.set("trust proxy", getTrustProxyHops());
   app.use(requestId);
+  app.use(securityHeaders);
   app.use(cors({ origin: corsOrigin }));
   app.use(express.json({ limit: "100kb" }));
 

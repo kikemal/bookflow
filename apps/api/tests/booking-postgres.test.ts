@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import EmbeddedPostgres from "embedded-postgres";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { PostgresBookingRepository } from "../src/db/postgres-booking-repository.js";
 import { getPool } from "../src/db/postgres.js";
@@ -19,6 +19,7 @@ import { createFakeVerifier } from "./helpers.js";
 const OWNER = "aaaaaaaa-0000-4000-8000-000000000001";
 const CUSTOMER = "aaaaaaaa-0000-4000-8000-000000000002";
 const CLEANER_USER = "aaaaaaaa-0000-4000-8000-000000000003";
+const RIVAL = "aaaaaaaa-0000-4000-8000-000000000004";
 
 const migrationsDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -62,7 +63,7 @@ async function freePort() {
 }
 
 function call(
-  method: "get" | "post" | "put",
+  method: "get" | "post" | "put" | "patch" | "delete",
   url: string,
   body?: object,
   token = "owner",
@@ -142,6 +143,7 @@ describe.skipIf(missingRuntime)("bookings on Postgres", { timeout: 30_000 }, () 
     app = createApp({
       tokenVerifier: createFakeVerifier({
         owner: { id: OWNER, email: "owner@example.com" },
+        rival: { id: RIVAL, email: "rival@example.com" },
         customer: { id: CUSTOMER, email: "customer@example.com" },
         cleaner: {
           id: CLEANER_USER,
@@ -378,6 +380,135 @@ describe.skipIf(missingRuntime)("bookings on Postgres", { timeout: 30_000 }, () 
       completed: 0,
       cancellationRequests: 1,
     });
+  });
+
+  it("keeps two businesses apart on every owner route", async () => {
+    const rival = (method: Parameters<typeof call>[0], url: string, body?: object) =>
+      call(method, url, body, "rival");
+    await rival("post", "/owner/onboarding", {
+      name: "Rival Clean",
+      slug: "rival-clean",
+      phone: "+251911000009",
+    });
+    const { id } = await book();
+    await approve(id);
+    const pending = await book();
+    const booking = `/owner/bookings/${id}`;
+    const cleaner = `/owner/cleaners/${cleaners[0]}`;
+    const away = { startsAt: at("08:00"), endsAt: at("09:00") };
+    const own = await call("post", `${cleaner}/unavailability`, away);
+    const awayId = own.body.unavailability.id;
+
+    const attempts: [Parameters<typeof call>[0], string, object?][] = [
+      ["get", booking],
+      [
+        "post",
+        `/owner/bookings/${pending.id}/approve`,
+        { cleanerId: cleaners[1], scheduledStartAt: at("10:00") },
+      ],
+      ["post", `/owner/bookings/${pending.id}/reject`],
+      ["post", `${booking}/cancel`],
+      ["post", `${booking}/cancellation-decision`, { decision: "approve" }],
+      [
+        "post",
+        `${booking}/payment`,
+        { status: "paid", amountMinor: 120000, method: "cash" },
+      ],
+      ["get", cleaner],
+      ["patch", cleaner, { fullName: "Taken Over" }],
+      ["post", `${cleaner}/deactivate`],
+      ["get", `${cleaner}/working-hours`],
+      ["put", `${cleaner}/working-hours`, { hours: allWeek }],
+      ["get", `${cleaner}/unavailability`],
+      ["post", `${cleaner}/unavailability`, away],
+      ["delete", `${cleaner}/unavailability/${awayId}`],
+      ["patch", `/owner/services/${serviceId}`, { name: "Taken Over" }],
+      ["post", `/owner/services/${serviceId}/deactivate`],
+    ];
+    const snapshot = async () => [
+      (await call("get", booking)).body,
+      (await call("get", "/owner/bookings")).body,
+      (await call("get", "/owner/cleaners")).body,
+      (await call("get", "/owner/services")).body,
+      (await call("get", `${cleaner}/unavailability`)).body,
+      (await call("get", "/owner/summary")).body,
+    ];
+    const before = await snapshot();
+    for (const [method, url, body] of attempts) {
+      const response = await rival(method, url, body);
+      expect(`${method} ${url} ${response.status}`).toBe(`${method} ${url} 404`);
+    }
+    expect(await snapshot()).toEqual(before);
+
+    expect((await rival("get", "/owner/bookings")).body.bookings).toEqual([]);
+    expect((await rival("get", "/owner/cleaners")).body.cleaners).toEqual([]);
+    expect((await rival("get", "/owner/services")).body.services).toEqual([]);
+    expect((await rival("get", "/owner/summary")).body).toMatchObject({
+      bookings: { pending: 0, confirmed: 0 },
+      paid: [],
+    });
+  });
+
+  it("ends guest access when the token expires or is revoked", async () => {
+    const guest = await book("");
+    const open = async () =>
+      (await call("post", "/guest-bookings/access", { token: guest.guestToken }, ""))
+        .status;
+    expect(await open()).toBe(200);
+    const set = (values: string) =>
+      getPool().query(`UPDATE guest_booking_access SET ${values}`);
+    await set("expires_at = NOW() - INTERVAL '1 second'");
+    expect(await open()).toBe(404);
+    await set("expires_at = NOW() + INTERVAL '1 day'");
+    expect(await open()).toBe(200);
+    await set("revoked_at = NOW()");
+    expect(await open()).toBe(404);
+  });
+
+  it("filters a 25-hour day when clocks go back", async () => {
+    const [before, first, last] = [await book(), await book(), await book()];
+    await getPool().query("UPDATE businesses SET timezone = 'America/New_York'");
+    // 7 November 2027 in New York runs from 04:00 UTC to 05:00 UTC the next day.
+    for (const [id, iso] of [
+      [before.id, "2027-11-07T03:59:00Z"],
+      [first.id, "2027-11-07T04:00:00Z"],
+      [last.id, "2027-11-08T04:59:00Z"],
+    ]) {
+      await getPool().query(
+        "UPDATE bookings SET requested_start_at = $2 WHERE id = $1",
+        [id, iso],
+      );
+    }
+    const list = await call("get", "/owner/bookings?from=2027-11-07&to=2027-11-07");
+    expect(list.body.bookings.map((item: { id: string }) => item.id)).toEqual([
+      first.id,
+      last.id,
+    ]);
+  });
+
+  it("keeps every table closed to Supabase's public API", async () => {
+    const open = await getPool().query(
+      `SELECT relname FROM pg_class
+       WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')
+         AND NOT relrowsecurity`,
+    );
+    expect(open.rows).toEqual([]);
+    const policies = await getPool().query("SELECT policyname FROM pg_policies");
+    expect(policies.rows).toEqual([]);
+  });
+
+  it("keeps working after the database drops its connections", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await Promise.all([1, 2, 3].map(() => call("get", "/owner/bookings")));
+    await getPool()
+      .query(
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+         WHERE pid <> pg_backend_pid() AND backend_type = 'client backend'`,
+      )
+      .catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect((await call("get", "/owner/bookings")).status).toBe(200);
+    log.mockRestore();
   });
 
   it("settles a cleaner starting while the owner cancels", async () => {

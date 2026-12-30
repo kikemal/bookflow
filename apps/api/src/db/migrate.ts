@@ -26,6 +26,8 @@ async function migrate() {
         applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
+    // Supabase exposes public tables through its own API unless RLS is on.
+    await client.query("ALTER TABLE schema_migrations ENABLE ROW LEVEL SECURITY");
 
     const files = (await readdir(migrationsDir))
       .filter((file) => file.endsWith(".sql"))

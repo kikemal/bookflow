@@ -1,6 +1,26 @@
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors.js";
 
+/**
+ * One JSON line per unexpected error. The query string and the database's `detail` are
+ * left out because they can hold personal data.
+ */
+function logError(error: unknown, req: Request) {
+  const { code, message, stack } = (error ?? {}) as Partial<Error> & { code?: unknown };
+  console.error(
+    JSON.stringify({
+      level: "error",
+      time: new Date().toISOString(),
+      requestId: req.requestId,
+      method: req.method,
+      path: req.path,
+      code,
+      message: message ?? String(error),
+      stack,
+    }),
+  );
+}
+
 export function errorHandler(
   error: unknown,
   req: Request,
@@ -31,6 +51,7 @@ export function errorHandler(
     return;
   }
 
+  logError(error, req);
   res.status(500).json({
     error: {
       code: "INTERNAL_ERROR",
