@@ -7,6 +7,8 @@ async function Loader({ params }: { params: Promise<{ cleanerId: string }> }) {
   return <CleanerPanel cleanerId={cleanerId} />;
 }
 
+export const metadata = { title: "Cleaner" };
+
 export default function OwnerCleanerPage({
   params,
 }: {

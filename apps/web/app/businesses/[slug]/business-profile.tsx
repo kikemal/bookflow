@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
 import { formatMoney } from "@/lib/booking";
+import { ErrorText } from "../../owner/ui";
 import { BookingForm } from "./booking-form";
 
 type Business = {
@@ -26,6 +27,7 @@ type Service = {
 
 export function BusinessProfile({ slug }: { slug: string }) {
   const [status, setStatus] = useState("Loading business...");
+  const [error, setError] = useState("");
   const [business, setBusiness] = useState<Business | null>(null);
   const [services, setServices] = useState<Service[]>([]);
 
@@ -40,7 +42,8 @@ export function BusinessProfile({ slug }: { slug: string }) {
         setStatus(serviceData.services.length ? "" : "No active services yet.");
       })
       .catch(() => {
-        setStatus("This business could not be loaded.");
+        setStatus("");
+        setError("This business could not be loaded. Check the link, then try again.");
       });
   }, [slug]);
 
@@ -60,7 +63,7 @@ export function BusinessProfile({ slug }: { slug: string }) {
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
             {business.description ?? "No description yet."}
           </p>
-          <p className="mt-2 text-sm text-zinc-500">
+          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
             {business.phone} · {business.timezone} · {business.currency}
           </p>
         </>
@@ -70,6 +73,9 @@ export function BusinessProfile({ slug }: { slug: string }) {
           {status}
         </p>
       ) : null}
+      <div className="mt-6 empty:hidden">
+        <ErrorText>{error}</ErrorText>
+      </div>
       <ul className="mt-6 space-y-3">
         {services.map((service) => (
           <li

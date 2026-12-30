@@ -1,5 +1,7 @@
 import { SignupForm } from "./signup-form";
 
+export const metadata = { title: "Create account" };
+
 export default function SignupPage() {
   return (
     <div className="flex flex-1 items-center justify-center bg-zinc-50 px-4 py-10 sm:px-6 sm:py-16 dark:bg-black">

@@ -9,7 +9,13 @@ import {
   formatStatus,
   type CustomerBooking,
 } from "@/lib/booking";
-import { ErrorText, inputClass, secondaryButtonClass, SuccessText } from "../owner/ui";
+import {
+  ErrorText,
+  focusOnMount,
+  inputClass,
+  secondaryButtonClass,
+  SuccessText,
+} from "../owner/ui";
 
 export function BookingDetails({
   booking,
@@ -68,7 +74,7 @@ export function BookingDetails({
       <dl className="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-[auto_1fr]">
         {rows.map(([label, value]) => (
           <div className="contents" key={label}>
-            <dt className="text-zinc-500 dark:text-zinc-400">{label}</dt>
+            <dt className="text-zinc-600 dark:text-zinc-400">{label}</dt>
             <dd className="mb-1 break-words sm:mb-0">{value}</dd>
           </div>
         ))}
@@ -77,7 +83,7 @@ export function BookingDetails({
         <div className="mt-4">
           {open ? (
             <form className="space-y-3" onSubmit={onSubmit}>
-              <p>
+              <p ref={focusOnMount} tabIndex={-1}>
                 {direct
                   ? "Cancel this booking?"
                   : "This booking is confirmed, so the business must agree to cancel it."}

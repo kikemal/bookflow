@@ -11,6 +11,7 @@ import {
   type CustomerBooking,
 } from "@/lib/booking";
 import { getAccessToken } from "@/lib/supabase/client";
+import { focusOnMount } from "../../owner/ui";
 
 type Service = {
   id: string;
@@ -100,7 +101,11 @@ export function BookingForm({
     const { booking, guestAccessToken } = created;
     return (
       <section className={`${cardClass} text-sm`}>
-        <h2 className="text-lg font-medium text-zinc-950 dark:text-zinc-50">
+        <h2
+          className="text-lg font-medium text-zinc-950 dark:text-zinc-50"
+          ref={focusOnMount}
+          tabIndex={-1}
+        >
           Booking requested
         </h2>
         <p role="status">
@@ -167,7 +172,7 @@ export function BookingForm({
       <label className="block text-sm">
         Preferred start ({timezone})
         <input type="datetime-local" {...bind("preferredStartAt")} required />
-        <span className="mt-1 block text-xs text-zinc-500">
+        <span className="mt-1 block text-xs text-zinc-600 dark:text-zinc-400">
           Between 2 hours and 60 days from now.
         </span>
       </label>

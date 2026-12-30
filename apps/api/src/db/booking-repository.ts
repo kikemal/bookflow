@@ -4,6 +4,7 @@ import type {
   BookingStatus,
   CancellationRequest,
   DayHours,
+  OwnerBookingsQuery,
   OwnerSummary,
   PaymentMethod,
 } from "@bookflow/shared";
@@ -96,8 +97,9 @@ export type BookingRepository = {
   /** Soonest appointment first, using the requested start until one is scheduled. */
   listBookingsForBusiness(
     businessId: string,
-    status?: BookingStatus,
+    filter: OwnerBookingsQuery,
   ): Promise<BookingRecord[]>;
+  countBookings(businessId: string): Promise<OwnerSummary["bookings"]>;
   findBookingForBusiness(
     bookingId: string,
     businessId: string,

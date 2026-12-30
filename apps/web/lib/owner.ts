@@ -3,7 +3,12 @@
 import { authorizedRequest, useApiData, type RequestOptions } from "./api-data";
 import type { CustomerBooking } from "./booking";
 
-export type OwnerBusiness = { name: string; slug: string; timezone: string };
+export type OwnerBusiness = {
+  name: string;
+  slug: string;
+  timezone: string;
+  currency: string;
+};
 
 export type Cleaner = {
   id: string;
@@ -45,6 +50,13 @@ export type OwnerBooking = Omit<
 };
 
 export type OwnerSummary = {
+  bookings: {
+    pending: number;
+    confirmed: number;
+    inProgress: number;
+    completed: number;
+    cancellationRequests: number;
+  };
   paid: { currency: string; amountMinor: number; count: number }[];
 };
 

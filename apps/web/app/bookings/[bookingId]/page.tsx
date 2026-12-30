@@ -7,6 +7,8 @@ async function Loader({ params }: { params: Promise<{ bookingId: string }> }) {
   return <CustomerBookingPanel bookingId={bookingId} />;
 }
 
+export const metadata = { title: "Booking details" };
+
 export default function CustomerBookingPage({
   params,
 }: {

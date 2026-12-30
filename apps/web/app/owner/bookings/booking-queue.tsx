@@ -1,71 +1,49 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { formatBookingTime, formatMoney, formatStatus } from "@/lib/booking";
-import { useOwnerData, type OwnerBooking, type OwnerSummary } from "@/lib/owner";
-import { cardClass, ErrorText, inputClass, Loading } from "../ui";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { formatBookingTime, formatStatus } from "@/lib/booking";
+import {
+  bookingFilterQuery,
+  bookingFilterStatuses,
+  readBookingFilters,
+  type BookingFilters,
+} from "@/lib/booking-filters";
+import { useOwnerData, type OwnerBooking } from "@/lib/owner";
+import { buttonClass, cardClass, ErrorText, inputClass } from "../ui";
 
-const statuses = [
-  "pending",
-  "confirmed",
-  "in_progress",
-  "completed",
-  "rejected",
-  "cancelled",
-];
-
-function PaidTotal() {
-  const { data, error } = useOwnerData<OwnerSummary>("/summary");
-  if (!data) {
-    return error ? <ErrorText>{error}</ErrorText> : null;
-  }
-  const totals = data.paid.map(
-    (total) => `${formatMoney(total.amountMinor, total.currency)} (${total.count})`,
-  );
-  return (
-    <p className="text-sm">
-      Payments recorded: {totals.length ? totals.join(", ") : "none yet"}
-    </p>
-  );
+function resultText(count: number, { status, from, to }: BookingFilters) {
+  const kind = status === "all" ? "" : `${formatStatus(status).toLowerCase()} `;
+  const dates = from || to ? " for these dates" : "";
+  return `${count || "No"} ${kind}${count === 1 ? "booking" : "bookings"}${dates}.`;
 }
 
 export function BookingQueue() {
-  const [status, setStatus] = useState("pending");
+  // The filters live in the URL, so links, refresh, and Back all keep them.
+  const filters = readBookingFilters(useSearchParams());
+  const query = bookingFilterQuery(filters);
   const { data, error } = useOwnerData<{ bookings: OwnerBooking[] }>(
-    status ? `/bookings?status=${status}` : "/bookings",
+    `/bookings${bookingFilterQuery(filters, "api")}`,
   );
 
   return (
     <>
-      <PaidTotal />
-      <label className="block max-w-xs text-sm">
-        Status
-        <select
-          className={inputClass}
-          value={status}
-          onChange={(event) => setStatus(event.target.value)}
-        >
-          {statuses.map((value) => (
-            <option key={value} value={value}>
-              {formatStatus(value)}
-            </option>
-          ))}
-          <option value="">All</option>
-        </select>
-      </label>
-      {!data ? (
-        error ? (
-          <ErrorText>{error}</ErrorText>
-        ) : (
-          <Loading label="Loading bookings..." />
-        )
-      ) : data.bookings.length ? (
+      <FilterForm filters={filters} query={query} />
+      <p className="text-sm text-zinc-600 dark:text-zinc-400" role="status">
+        {data
+          ? resultText(data.bookings.length, filters)
+          : error
+            ? ""
+            : "Loading bookings..."}
+      </p>
+      <ErrorText>{error}</ErrorText>
+      {data?.bookings.length ? (
         <ul className="space-y-3">
           {data.bookings.map((booking) => (
             <li className={cardClass} key={booking.id}>
               <Link
-                className="text-base font-medium underline"
+                className="text-base font-medium break-words underline"
                 href={`/owner/bookings/${booking.id}`}
               >
                 {booking.serviceName} for {booking.customerName}
@@ -90,13 +68,75 @@ export function BookingQueue() {
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="text-sm" role="status">
-          {status
-            ? `No ${formatStatus(status).toLowerCase()} bookings.`
-            : "No bookings yet."}
-        </p>
-      )}
+      ) : null}
     </>
+  );
+}
+
+function FilterForm({ filters, query }: { filters: BookingFilters; query: string }) {
+  const router = useRouter();
+  // Edits belong to the URL they started from, so navigating away discards them.
+  const [draft, setDraft] = useState({ query, filters });
+  const values = draft.query === query ? draft.filters : filters;
+
+  function bind(name: keyof BookingFilters) {
+    return {
+      className: inputClass,
+      value: values[name],
+      onChange: (event: { target: { value: string } }) =>
+        setDraft({ query, filters: { ...values, [name]: event.target.value } }),
+    };
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    router.push(`/owner/bookings${bookingFilterQuery(values)}`);
+  }
+
+  return (
+    <form
+      aria-label="Filter bookings"
+      className={`${cardClass} space-y-4`}
+      onSubmit={onSubmit}
+    >
+      <div className="grid gap-4 sm:grid-cols-3">
+        <label className="block">
+          Status
+          <select {...bind("status")}>
+            {bookingFilterStatuses.map((value) => (
+              <option key={value} value={value}>
+                {formatStatus(value)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          From date
+          <input {...bind("from")} type="date" min="2000-01-01" max="9999-12-31" />
+        </label>
+        <label className="block">
+          To date
+          <input
+            {...bind("to")}
+            type="date"
+            min={values.from || "2000-01-01"}
+            max="9999-12-31"
+          />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
+        <button className={buttonClass} type="submit">
+          Show bookings
+        </button>
+        {filters.from || filters.to ? (
+          <Link
+            className="underline"
+            href={`/owner/bookings${bookingFilterQuery({ ...filters, from: "", to: "" })}`}
+          >
+            Clear dates
+          </Link>
+        ) : null}
+      </div>
+    </form>
   );
 }

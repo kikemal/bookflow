@@ -87,7 +87,7 @@ export function CleanerForm({
           onChange={(event) => setEmail(event.target.value)}
           maxLength={254}
         />
-        <span className="mt-1 block text-xs text-zinc-500">
+        <span className="mt-1 block text-xs text-zinc-600 dark:text-zinc-400">
           {cleaner?.hasLogin
             ? "Changing this email removes the current account's access."
             : "The cleaner gets access by signing in with this email."}

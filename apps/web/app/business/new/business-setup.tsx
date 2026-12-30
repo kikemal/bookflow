@@ -104,7 +104,7 @@ function BusinessForm() {
           currency: fields.currency,
         },
       });
-      router.push("/owner");
+      router.push("/owner/services");
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -137,7 +137,7 @@ function BusinessForm() {
           maxLength={120}
           required
         />
-        <span className="mt-1 block text-xs break-all text-zinc-500">
+        <span className="mt-1 block text-xs break-all text-zinc-600 dark:text-zinc-400">
           Customers will book at /businesses/{slug || "your-business"}
         </span>
       </label>
@@ -182,7 +182,7 @@ function BusinessForm() {
           </select>
         </label>
       </div>
-      <p className="text-xs text-zinc-500">
+      <p className="text-xs text-zinc-600 dark:text-zinc-400">
         Your business name, phone, email, address, and description are shown publicly.
       </p>
       <ErrorText>{error}</ErrorText>

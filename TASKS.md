@@ -96,13 +96,13 @@ Build incrementally. Do not generate the whole application in one Cursor request
 
 ## Phase 7 — Dashboards and UX polish
 
-- [ ] Owner summary: pending, upcoming, in-progress, completed bookings.
-- [ ] Paid revenue summary using payment records.
-- [ ] Search/filter bookings by status/date.
-- [ ] Responsive customer, owner, cleaner views.
-- [ ] Loading, empty, error, and success states.
-- [ ] Accessible labels, keyboard interactions, focus states.
-- [ ] Avoid dashboard features that do not support a real workflow.
+- [x] Owner summary: pending, upcoming, in-progress, completed bookings.
+- [x] Paid revenue summary using payment records.
+- [x] Search/filter bookings by status/date.
+- [x] Responsive customer, owner, cleaner views.
+- [x] Loading, empty, error, and success states.
+- [x] Accessible labels, keyboard interactions, focus states.
+- [x] Avoid dashboard features that do not support a real workflow.
 
 **Exit:** portfolio-quality end-to-end user experience.
 

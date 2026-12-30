@@ -341,6 +341,45 @@ describe.skipIf(missingRuntime)("bookings on Postgres", { timeout: 30_000 }, () 
     ).toEqual(["guest", "owner", "cleaner", "cleaner"]);
   });
 
+  it("filters by business-local dates and counts bookings by status", async () => {
+    const setTime = (id: string, iso: string) =>
+      getPool().query("UPDATE bookings SET requested_start_at = $2 WHERE id = $1", [
+        id,
+        iso,
+      ]);
+    const nextDay = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const [early, late, after] = [await book(), await book(), await book()];
+    // In UTC the first of these falls on the day before.
+    await setTime(early.id, at("00:30"));
+    await setTime(late.id, at("23:30"));
+    await setTime(after.id, `${nextDay}T00:30:00+03:00`);
+    const list = async (query: string) =>
+      (await call("get", `/owner/bookings?${query}`)).body.bookings.map(
+        (booking: { id: string }) => booking.id,
+      );
+    expect(await list(`from=${day}&to=${day}`)).toEqual([early.id, late.id]);
+    expect(await list(`from=${nextDay}`)).toEqual([after.id]);
+
+    await approve(early.id);
+    expect(await list(`from=${day}&to=${day}&status=confirmed`)).toEqual([early.id]);
+    await call(
+      "post",
+      `/customer/bookings/${early.id}/cancellation-requests`,
+      undefined,
+      "customer",
+    );
+    await call("post", `/owner/bookings/${late.id}/reject`);
+    expect((await call("get", "/owner/summary")).body.bookings).toEqual({
+      pending: 1,
+      confirmed: 1,
+      inProgress: 0,
+      completed: 0,
+      cancellationRequests: 1,
+    });
+  });
+
   it("settles a cleaner starting while the owner cancels", async () => {
     const { id } = await book();
     await approve(id);

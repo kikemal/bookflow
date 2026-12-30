@@ -1,8 +1,11 @@
 @import "tailwindcss";
 
 :root {
+  /* Gives native date, time, and select controls the matching theme. */
+  color-scheme: light dark;
   --background: #ffffff;
   --foreground: #171717;
+  --focus: #1d4ed8;
 }
 
 @theme inline {
@@ -16,11 +19,17 @@
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+    --focus: #93c5fd;
   }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }

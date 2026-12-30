@@ -29,10 +29,10 @@ function send(res: Response, body: unknown) {
 export function createOwnerBookingController(bookings: BookingRepository) {
   return {
     async list(req: Request, res: Response) {
-      const { status } = parse(ownerBookingsQuerySchema, req.query);
+      const filter = parse(ownerBookingsQuerySchema, req.query);
       const records = await bookings.listBookingsForBusiness(
         requireBusinessId(req),
-        status,
+        filter,
       );
       send(res, { bookings: records.map(toOwnerBooking) });
     },

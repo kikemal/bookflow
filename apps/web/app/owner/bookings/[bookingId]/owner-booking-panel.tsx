@@ -65,7 +65,7 @@ export function OwnerBookingPanel({ bookingId }: { bookingId: string }) {
             <dl className="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-[auto_1fr]">
               {rowsFor(data.booking).map(([label, value]) => (
                 <div className="contents" key={label}>
-                  <dt className="text-zinc-500 dark:text-zinc-400">{label}</dt>
+                  <dt className="text-zinc-600 dark:text-zinc-400">{label}</dt>
                   <dd className="mb-1 break-words sm:mb-0">{value}</dd>
                 </div>
               ))}
@@ -98,7 +98,7 @@ function History({
         {entries.map((entry) => (
           <li key={`${entry.createdAt}-${entry.toStatus}`}>
             {formatStatus(entry.toStatus)} by {entry.changedByRole}
-            <span className="block text-zinc-500 dark:text-zinc-400">
+            <span className="block text-zinc-600 dark:text-zinc-400">
               {formatBookingTime(entry.createdAt, timezone)}
             </span>
             {entry.note ? (

@@ -182,7 +182,7 @@ Create body: `{ "startsAt", "endsAt", "reason"? }`, using ISO 8601 times with an
 
 ### Owner bookings
 
-`GET /owner/bookings` returns `{ "bookings": [...] }`, soonest appointment first (the scheduled start, or the requested start until one is set), with an optional `?status=` filter. Each booking has the customer-facing fields except `canCancel` and `canRequestCancellation`, plus `customerPhone`, `customerEmail`, and `cleaner` (`{ "id", "fullName" }` or `null`).
+`GET /owner/bookings` returns `{ "bookings": [...] }`, soonest appointment first (the scheduled start, or the requested start until one is set). Optional filters are `?status=`, `?from=`, and `?to=`. The dates look like `2027-01-31`, are whole days in the business timezone, and include both ends. An invalid filter returns `422`. Each booking has the customer-facing fields except `canCancel` and `canRequestCancellation`, plus `customerPhone`, `customerEmail`, and `cleaner` (`{ "id", "fullName" }` or `null`).
 
 `GET /owner/bookings/:bookingId` and every booking action below return `200 { "booking": { ... }, "history": [...] }`. History is oldest first: `{ "fromStatus", "toStatus", "changedByRole", "note", "createdAt" }`. An action the current status does not allow returns `409 INVALID_BOOKING_TRANSITION`. A booking from another business returns `404 BOOKING_NOT_FOUND`.
 
@@ -257,7 +257,10 @@ Validate amount and currency against booking snapshot/business policy. Do not ac
 
 ### Summary
 
-`GET /owner/summary` returns `{ "paid": [{ "currency", "amountMinor", "count" }] }`, with one entry per currency. Only recorded `paid` payments count, never booking prices.
+`GET /owner/summary` returns `{ "bookings": { "pending", "confirmed", "inProgress", "completed", "cancellationRequests" }, "paid": [{ "currency", "amountMinor", "count" }] }`.
+
+- `bookings` holds counts. `cancellationRequests` counts confirmed bookings with a request waiting for the owner.
+- `paid` has one entry per currency. Only recorded `paid` payments count, never booking prices.
 
 ## 5. Cleaner routes
 

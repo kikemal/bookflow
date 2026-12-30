@@ -10,6 +10,7 @@ import {
   buttonClass,
   cardClass,
   ErrorText,
+  focusOnMount,
   Loading,
   secondaryButtonClass,
   SuccessText,
@@ -157,7 +158,7 @@ function JobCard({ job, onChange }: { job: Job; onChange: (job: Job) => void }) 
       <dl className="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-[auto_1fr]">
         {rows.map(([label, value]) => (
           <div className="contents" key={label}>
-            <dt className="text-zinc-500 dark:text-zinc-400">{label}</dt>
+            <dt className="text-zinc-600 dark:text-zinc-400">{label}</dt>
             <dd className="mb-1 break-words sm:mb-0">{value}</dd>
           </div>
         ))}
@@ -170,7 +171,7 @@ function JobCard({ job, onChange }: { job: Job; onChange: (job: Job) => void }) 
           </p>
         ) : confirming ? (
           <>
-            <p>
+            <p ref={focusOnMount} tabIndex={-1}>
               {starting
                 ? "Start this job now? It can't be cancelled after that."
                 : "Is this job finished? This cannot be undone."}

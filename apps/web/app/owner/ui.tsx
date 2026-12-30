@@ -28,6 +28,14 @@ export function OwnerPageShell({
   );
 }
 
+/**
+ * A `ref` for content that replaces the control the user just pressed. It moves focus
+ * there, so keyboard and screen reader users don't lose their place.
+ */
+export function focusOnMount(node: HTMLElement | null) {
+  node?.focus();
+}
+
 export function Loading({ label }: { label: string }) {
   return (
     <p className="text-sm text-zinc-600 dark:text-zinc-400" role="status">

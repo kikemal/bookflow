@@ -3,6 +3,7 @@ import type {
   CleanerCreateInput,
   CleanerUpdateInput,
   DayHours,
+  OwnerBookingsQuery,
   OwnerBusinessUpdateInput,
   OwnerSummary,
   PaymentMethod,
@@ -23,6 +24,16 @@ import type {
 import type { CleanerRecord } from "./auth-repository.js";
 import { MemoryAuthRepository } from "./memory-auth-repository.js";
 import type { TeamRepository, UnavailabilityRecord } from "./team-repository.js";
+
+/** The calendar date of a booking in its business timezone, as `YYYY-MM-DD`. */
+function localDate(booking: BookingRecord) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: booking.businessTimezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(booking.scheduledStartAt ?? booking.requestedStartAt));
+}
 
 export class MemoryStore
   extends MemoryAuthRepository
@@ -209,11 +220,32 @@ export class MemoryStore
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  async listBookingsForBusiness(businessId: string, status?: BookingStatus) {
+  async countBookings(businessId: string) {
+    const own = this.bookings.filter((booking) => booking.businessId === businessId);
+    const count = (status: BookingStatus) =>
+      own.filter((booking) => booking.status === status).length;
+    return {
+      pending: count("pending"),
+      confirmed: count("confirmed"),
+      inProgress: count("in_progress"),
+      completed: count("completed"),
+      cancellationRequests: own.filter(
+        (booking) =>
+          booking.status === "confirmed" &&
+          booking.cancellationRequest?.status === "pending",
+      ).length,
+    };
+  }
+
+  async listBookingsForBusiness(businessId: string, filter: OwnerBookingsQuery) {
+    const { status, from, to } = filter;
     return this.bookings
       .filter(
         (booking) =>
-          booking.businessId === businessId && (!status || booking.status === status),
+          booking.businessId === businessId &&
+          (!status || booking.status === status) &&
+          (!from || localDate(booking) >= from) &&
+          (!to || localDate(booking) <= to),
       )
       .sort((a, b) =>
         (a.scheduledStartAt ?? a.requestedStartAt).localeCompare(

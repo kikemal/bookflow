@@ -121,7 +121,7 @@ export function WeeklyHoursForm({
                   />
                 </span>
               ) : (
-                <span className="text-zinc-500">Closed</span>
+                <span className="text-zinc-600 dark:text-zinc-400">Closed</span>
               )}
             </div>
           );

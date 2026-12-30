@@ -105,7 +105,9 @@ export function UnavailabilityPanel({
                 <span>
                   {label}
                   {item.reason ? (
-                    <span className="block text-zinc-500">{item.reason}</span>
+                    <span className="block text-zinc-600 dark:text-zinc-400">
+                      {item.reason}
+                    </span>
                   ) : null}
                 </span>
                 <button

@@ -15,6 +15,7 @@ import {
   buttonClass,
   cardClass,
   ErrorText,
+  focusOnMount,
   inputClass,
   Loading,
   secondaryButtonClass,
@@ -146,7 +147,7 @@ function ApproveForm(props: BookingActionProps) {
               required
             />
           </label>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
             The job takes {booking.durationMinutes} minutes. It must fit the{" "}
             <Link className="underline" href="/owner/hours">
               opening hours
@@ -231,7 +232,9 @@ function ReasonForm({
         void run(action, () => ({ reason }), message);
       }}
     >
-      <h2 className="text-base font-medium">{title}</h2>
+      <h2 className="text-base font-medium" ref={focusOnMount} tabIndex={-1}>
+        {title}
+      </h2>
       <p>This cannot be undone.</p>
       <ReasonField value={reason} onChange={setReason} />
       <ErrorText>{error}</ErrorText>

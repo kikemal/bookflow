@@ -1,6 +1,8 @@
 import { OwnerPageShell } from "../ui";
 import { WeeklyHoursForm } from "../weekly-hours-form";
 
+export const metadata = { title: "Opening hours" };
+
 export default function OwnerHoursPage() {
   return (
     <OwnerPageShell title="Opening hours">

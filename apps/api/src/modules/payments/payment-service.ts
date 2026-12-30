@@ -81,10 +81,14 @@ export async function recordPayment(
   return ownerDetail(bookings, owner, updated);
 }
 
-/** Totals come from recorded paid payments, never from booking prices. */
+/** Payment totals come from recorded paid payments, never from booking prices. */
 export async function getOwnerSummary(
   bookings: BookingRepository,
   owner: OwnerScope,
 ): Promise<OwnerSummary> {
-  return { paid: await bookings.sumPaidPayments(owner.businessId) };
+  const [counts, paid] = await Promise.all([
+    bookings.countBookings(owner.businessId),
+    bookings.sumPaidPayments(owner.businessId),
+  ]);
+  return { bookings: counts, paid };
 }

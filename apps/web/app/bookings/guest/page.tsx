@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { GuestBookingPanel } from "./guest-booking-panel";
 
+export const metadata = { title: "Guest booking" };
+
 export default function GuestBookingPage() {
   return (
     <div className="flex flex-1 justify-center bg-zinc-50 px-4 py-10 sm:px-6 sm:py-16 dark:bg-black">

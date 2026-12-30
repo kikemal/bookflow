@@ -95,7 +95,9 @@ export function SignupForm() {
           maxLength={72}
           required
         />
-        <span className="mt-1 block text-xs text-zinc-500">At least 8 characters.</span>
+        <span className="mt-1 block text-xs text-zinc-600 dark:text-zinc-400">
+          At least 8 characters.
+        </span>
       </label>
       <ErrorText>{error}</ErrorText>
       <button className={`${buttonClass} w-full`} type="submit" disabled={pending}>

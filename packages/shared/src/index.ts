@@ -148,9 +148,24 @@ export const bookingStatuses = [
 
 export type BookingStatus = (typeof bookingStatuses)[number];
 
-export const ownerBookingsQuerySchema = z.object({
-  status: z.enum(bookingStatuses).optional(),
-});
+// Postgres has no year 0, which the ISO format allows.
+const calendarDateSchema = z.iso
+  .date({ error: "Use a date such as 2027-01-31." })
+  .refine((value) => value >= "2000-01-01", "Use a date from 2000 or later.");
+
+/** Dates are whole days in the business timezone, and both ends are included. */
+export const ownerBookingsQuerySchema = z
+  .object({
+    status: z.enum(bookingStatuses).optional(),
+    from: calendarDateSchema.optional(),
+    to: calendarDateSchema.optional(),
+  })
+  .refine((query) => !query.from || !query.to || query.from <= query.to, {
+    message: "The end date must not be before the start date.",
+    path: ["to"],
+  });
+
+export type OwnerBookingsQuery = z.infer<typeof ownerBookingsQuerySchema>;
 
 export const cleanerIdSchema = z.string().regex(uuidPattern, "Use a valid cleaner id.");
 
@@ -268,8 +283,16 @@ export type BookingPayment = {
   paidAt: string | null;
 };
 
-/** One entry per currency, because a business can change its currency. */
 export type OwnerSummary = {
+  bookings: {
+    pending: number;
+    confirmed: number;
+    inProgress: number;
+    completed: number;
+    /** Confirmed bookings with a cancellation request waiting for the owner. */
+    cancellationRequests: number;
+  };
+  /** One entry per currency, because a business can change its currency. */
   paid: { currency: string; amountMinor: number; count: number }[];
 };
 

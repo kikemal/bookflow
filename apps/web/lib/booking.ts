@@ -92,10 +92,27 @@ export function formatBookingTime(iso: string, timeZone: string) {
   return `${text} (${zone})`;
 }
 
+function moneyFormat(currency: string) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency });
+}
+
+/** Decimal places the currency uses, such as 2 for USD and 0 for JPY. */
+export function currencyDigits(currency: string) {
+  return moneyFormat(currency).resolvedOptions().maximumFractionDigits ?? 2;
+}
+
 export function formatMoney(minor: number, currency: string) {
-  const format = new Intl.NumberFormat("en-US", { style: "currency", currency });
-  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
-  return format.format(minor / 10 ** digits);
+  return moneyFormat(currency).format(minor / 10 ** currencyDigits(currency));
+}
+
+/** Converts a typed amount such as "1200.50" to minor units. */
+export function toMinorUnits(value: string, currency: string) {
+  const digits = currencyDigits(currency);
+  const [, decimals = ""] = value.trim().split(".");
+  if (!/^\d+(\.\d+)?$/.test(value.trim()) || decimals.length > digits) {
+    throw new Error("Enter a valid price.");
+  }
+  return Math.round(Number(value) * 10 ** digits);
 }
 
 export function formatStatus(status: string) {

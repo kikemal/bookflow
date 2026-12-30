@@ -7,6 +7,7 @@ import {
   createBrowserSupabaseClient,
   isSupabaseConfigured,
 } from "@/lib/supabase/client";
+import { ErrorText } from "../owner/ui";
 
 export function LoginForm() {
   const [email, setEmail] = useState("");
@@ -82,11 +83,7 @@ export function LoginForm() {
       >
         {pending ? "Signing in..." : "Sign in"}
       </button>
-      {message ? (
-        <p className="text-sm text-zinc-700 dark:text-zinc-300" role="status">
-          {message}
-        </p>
-      ) : null}
+      <ErrorText>{message}</ErrorText>
       <p className="text-sm text-zinc-700 dark:text-zinc-300">
         New to BookFlow?{" "}
         <Link className="underline" href="/signup">

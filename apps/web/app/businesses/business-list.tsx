@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
+import { ErrorText } from "../owner/ui";
 
 type Business = {
   id: string;
@@ -15,6 +16,7 @@ type Business = {
 
 export function BusinessList() {
   const [status, setStatus] = useState("Loading businesses...");
+  const [error, setError] = useState("");
   const [businesses, setBusinesses] = useState<Business[]>([]);
 
   useEffect(() => {
@@ -24,7 +26,8 @@ export function BusinessList() {
         setStatus(data.businesses.length ? "" : "No active businesses yet.");
       })
       .catch(() => {
-        setStatus("Businesses could not be loaded. Is the API and database running?");
+        setStatus("");
+        setError("Businesses could not be loaded. Please try again.");
       });
   }, []);
 
@@ -35,11 +38,12 @@ export function BusinessList() {
           {status}
         </p>
       ) : null}
+      <ErrorText>{error}</ErrorText>
       <ul className="space-y-3">
         {businesses.map((business) => (
           <li key={business.id}>
             <Link
-              className="block rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
+              className="block rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-600"
               href={`/businesses/${business.slug}`}
             >
               <h2 className="text-lg font-medium text-zinc-950 dark:text-zinc-50">

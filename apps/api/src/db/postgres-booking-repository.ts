@@ -2,6 +2,7 @@ import type {
   BookingHistoryEntry,
   BookingPayment,
   CancellationRequest,
+  OwnerBookingsQuery,
   PaymentMethod,
 } from "@bookflow/shared";
 import type pg from "pg";
@@ -352,14 +353,44 @@ export class PostgresBookingRepository implements BookingRepository {
     return result.rows.map(mapBooking);
   }
 
-  async listBookingsForBusiness(businessId: string, status?: BookingStatus) {
+  async listBookingsForBusiness(businessId: string, filter: OwnerBookingsQuery) {
+    const startsAt = "COALESCE(b.scheduled_start_at, b.requested_start_at)";
+    const localDate = `(${startsAt} AT TIME ZONE biz.timezone)::date`;
     const result = await getPool().query(
       `${selectBookings("bookings")}
-       WHERE b.business_id = $1 AND ($2::text IS NULL OR b.status = $2::text)
-       ORDER BY COALESCE(b.scheduled_start_at, b.requested_start_at), b.id`,
-      [businessId, status ?? null],
+       WHERE b.business_id = $1
+         AND ($2::text IS NULL OR b.status = $2::text)
+         AND ($3::date IS NULL OR ${localDate} >= $3::date)
+         AND ($4::date IS NULL OR ${localDate} <= $4::date)
+       ORDER BY ${startsAt}, b.id`,
+      [businessId, filter.status ?? null, filter.from ?? null, filter.to ?? null],
     );
     return result.rows.map(mapBooking);
+  }
+
+  async countBookings(businessId: string) {
+    const result = await getPool().query(
+      `SELECT
+         COUNT(*) FILTER (WHERE b.status = 'pending') AS pending,
+         COUNT(*) FILTER (WHERE b.status = 'confirmed') AS confirmed,
+         COUNT(*) FILTER (WHERE b.status = 'in_progress') AS in_progress,
+         COUNT(*) FILTER (WHERE b.status = 'completed') AS completed,
+         COUNT(*) FILTER (WHERE b.status = 'confirmed' AND EXISTS (
+           SELECT 1 FROM cancellation_requests cr
+           WHERE cr.booking_id = b.id AND cr.status = 'pending'
+         )) AS cancellation_requests
+       FROM bookings b
+       WHERE b.business_id = $1`,
+      [businessId],
+    );
+    const row = result.rows[0];
+    return {
+      pending: Number(row.pending),
+      confirmed: Number(row.confirmed),
+      inProgress: Number(row.in_progress),
+      completed: Number(row.completed),
+      cancellationRequests: Number(row.cancellation_requests),
+    };
   }
 
   async findBookingForBusiness(bookingId: string, businessId: string) {
