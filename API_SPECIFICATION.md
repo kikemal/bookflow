@@ -23,6 +23,10 @@ Success responses use JSON. Errors use a consistent structure:
 
 Do not expose stack traces, SQL errors, tokens, or secrets.
 
+- Every response has an `x-request-id` header. A request may send its own (1 to 64 letters, digits, `.`, `_`, or `-`); any other value is replaced.
+- Unexpected errors return `500 INTERNAL_ERROR` and are logged as one JSON line with the same request id. The log leaves out the query string, request body, and headers.
+- Rate limits count by client IP. Behind a proxy this needs `TRUST_PROXY_HOPS`.
+
 ## 2. Public routes
 
 | Method | Endpoint | Purpose |

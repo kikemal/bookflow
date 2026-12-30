@@ -108,16 +108,16 @@ Build incrementally. Do not generate the whole application in one Cursor request
 
 ## Phase 8 — QA, deployment, and portfolio presentation
 
-- [ ] Run unit, integration, and end-to-end tests.
-- [ ] Test tenant isolation using at least two businesses.
-- [ ] Test booking conflict under concurrent approval.
-- [ ] Test timezones and daylight-saving behavior where relevant.
-- [ ] Test guest access token expiry/revocation.
+- [x] Run unit, integration, and end-to-end tests.
+- [x] Test tenant isolation using at least two businesses.
+- [x] Test booking conflict under concurrent approval.
+- [x] Test timezones and daylight-saving behavior where relevant.
+- [x] Test guest access token expiry/revocation.
 - [ ] Deploy frontend, API, and database.
 - [ ] Configure production secrets and CORS.
-- [ ] Write setup instructions and API documentation.
-- [ ] Add screenshots and a short architecture diagram to README.
-- [ ] Clearly label this as a portfolio/demo project unless real business use is established.
+- [x] Write setup instructions and API documentation.
+- [x] Add screenshots and a short architecture diagram to README.
+- [x] Clearly label this as a portfolio/demo project unless real business use is established.
 
 ## Working agreement with Cursor
 
