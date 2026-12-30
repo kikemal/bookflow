@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -31,7 +32,11 @@ export function LoginForm() {
     setPending(false);
 
     if (error) {
-      setMessage("Sign-in failed. Check the email and password.");
+      setMessage(
+        error.code === "email_not_confirmed"
+          ? "Confirm your email first. Open the link we sent you, then sign in."
+          : "Sign-in failed. Check the email and password.",
+      );
       return;
     }
 
@@ -82,6 +87,12 @@ export function LoginForm() {
           {message}
         </p>
       ) : null}
+      <p className="text-sm text-zinc-700 dark:text-zinc-300">
+        New to BookFlow?{" "}
+        <Link className="underline" href="/signup">
+          Create account
+        </Link>
+      </p>
     </form>
   );
 }

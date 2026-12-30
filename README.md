@@ -13,7 +13,8 @@ Implemented now:
 - Express JWT verification and `/api/v1/me`
 - Owner onboarding with one business per owner
 - Tenant-scoped `GET /api/v1/owner/business`
-- Sign-in and account pages
+- Sign-up with email confirmation, sign-in, sign-out, and account pages
+- Business setup page for new owners
 - Public business and active-service browsing
 - Owner business profile update and service management
 - Guest and signed-in customer booking requests with service snapshots
@@ -77,7 +78,9 @@ Placeholder values are enough to run the skeleton and automated tests. Live sign
 2. Enable email/password Auth and keep **Confirm email** on. Cleaner accounts are linked by confirmed email, so turning it off would let anyone claim a cleaner's access.
 3. Copy the project URL, anon key, service-role key, and database URL into local env files.
 4. Keep the service-role key on the API only.
-5. Apply the schema:
+5. Under **Authentication > URL Configuration**, set the Site URL to `http://localhost:3000` and add `http://localhost:3000/account` to the Redirect URLs. Add the deployed address later.
+6. For sign-up emails, note that Supabase's built-in email service only delivers to members of the project's organization and sends very few messages per hour. Set up custom SMTP before inviting anyone else.
+7. Apply the schema:
 
 ```bash
 npm run migrate -w @bookflow/api

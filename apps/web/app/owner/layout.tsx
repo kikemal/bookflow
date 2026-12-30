@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { OwnerGate } from "./owner-gate";
 
 const links = [
   ["/owner", "Services"],
@@ -25,7 +26,7 @@ export default function OwnerLayout({ children }: { children: ReactNode }) {
           ))}
         </ul>
       </nav>
-      {children}
+      <OwnerGate>{children}</OwnerGate>
     </div>
   );
 }

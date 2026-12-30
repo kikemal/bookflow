@@ -20,21 +20,40 @@ export type Membership = {
   customerId: string | null;
 };
 
+/** Offsets such as "+03:00" are rejected: Postgres reads their sign the other way. */
+export function isIanaTimezone(value: string) {
+  if (!/^[A-Za-z]/.test(value)) {
+    return false;
+  }
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const timezoneSchema = z
+  .string()
+  .trim()
+  .max(64)
+  .refine(isIanaTimezone, "Use a timezone name such as Africa/Addis_Ababa.");
+
+const slugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(120)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lowercase letters, numbers, and hyphens.");
+
 export const ownerOnboardingSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  slug: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(
-      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-      "Use lowercase letters, numbers, and hyphens.",
-    ),
+  slug: slugSchema,
   phone: z.string().trim().min(7).max(32),
-  email: z.string().trim().email().optional(),
+  email: z.string().trim().max(254).email().optional(),
   description: z.string().trim().max(2000).optional(),
   address: z.string().trim().max(300).optional(),
-  timezone: z.string().trim().min(1).default(DEFAULT_BUSINESS_TIMEZONE),
+  timezone: timezoneSchema.default(DEFAULT_BUSINESS_TIMEZONE),
   currency: z
     .string()
     .trim()
@@ -48,20 +67,12 @@ export type OwnerOnboardingInput = z.infer<typeof ownerOnboardingSchema>;
 export const ownerBusinessUpdateSchema = z
   .object({
     name: z.string().trim().min(2).max(120).optional(),
-    slug: z
-      .string()
-      .trim()
-      .toLowerCase()
-      .regex(
-        /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-        "Use lowercase letters, numbers, and hyphens.",
-      )
-      .optional(),
+    slug: slugSchema.optional(),
     phone: z.string().trim().min(7).max(32).optional(),
-    email: z.string().trim().email().nullable().optional(),
+    email: z.string().trim().max(254).email().nullable().optional(),
     description: z.string().trim().max(2000).nullable().optional(),
     address: z.string().trim().max(300).nullable().optional(),
-    timezone: z.string().trim().min(1).optional(),
+    timezone: timezoneSchema.optional(),
     currency: z
       .string()
       .trim()
@@ -102,12 +113,7 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export const bookingIdSchema = z.string().regex(uuidPattern, "Use a valid booking id.");
 
 export const bookingCreateSchema = z.object({
-  businessSlug: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .max(120)
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  businessSlug: slugSchema,
   serviceId: z.string().regex(uuidPattern, "Use a valid service id."),
   // An explicit offset is required so the server's own timezone is never assumed.
   preferredStartAt: z.iso.datetime({

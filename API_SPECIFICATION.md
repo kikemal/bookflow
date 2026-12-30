@@ -115,6 +115,7 @@ Require authenticated owner role and derive business ID from verified server-sid
 
 | Method | Endpoint | Purpose |
 |---|---|---|
+| POST | `/owner/onboarding` | Create the signed-in user's business |
 | GET | `/owner/business` | Get owner's business |
 | PATCH | `/owner/business` | Update business profile |
 | GET | `/owner/services` | List services |
@@ -138,6 +139,15 @@ Require authenticated owner role and derive business ID from verified server-sid
 | POST | `/owner/bookings/:bookingId/cancellation-decision` | Approve/reject cancellation request |
 | POST | `/owner/bookings/:bookingId/payment` | Record offline payment |
 | GET | `/owner/summary` | Basic operational/payment summary |
+
+### Onboarding
+
+`POST /owner/onboarding` needs a signed-in user but not the owner role, because it creates that role.
+
+- Body: `{ "name", "slug", "phone", "email"?, "description"?, "address"?, "timezone"?, "currency"? }`. The defaults are `Africa/Addis_Ababa` and `ETB`. Any owner or business id in the body is ignored.
+- `slug` uses lowercase letters, numbers, and single hyphens. `timezone` must be an IANA name; offsets such as `+03:00` are rejected. The same rules apply to `PATCH /owner/business`.
+- Returns `201 { "business": { ... } }`.
+- Returns `409 OWNER_ALREADY_HAS_BUSINESS`, `409 SLUG_TAKEN`, or `409 ACCOUNT_IS_CLEANER` when the account is linked to a cleaner.
 
 ### Cleaners
 

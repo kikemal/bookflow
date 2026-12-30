@@ -18,11 +18,16 @@ export function createOwnerBusinessController(repository: AuthRepository) {
     },
 
     async onboard(req: Request, res: Response) {
-      const business = await onboardOwnerBusiness(
-        repository,
-        requireOwnerUserId(req),
-        req.body,
-      );
+      const ownerUserId = requireOwnerUserId(req);
+      // The owner role takes priority, so this account would lose its cleaner access.
+      if (req.auth?.membership.role === "cleaner") {
+        throw new AppError(
+          409,
+          "ACCOUNT_IS_CLEANER",
+          "This account belongs to a cleaner. Use a different account to run a business.",
+        );
+      }
+      const business = await onboardOwnerBusiness(repository, ownerUserId, req.body);
       res.status(201).json({ business });
     },
   };

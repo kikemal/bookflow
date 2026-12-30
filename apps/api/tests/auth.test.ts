@@ -90,4 +90,48 @@ describe("authentication and tenant membership", () => {
     expect(duplicate.status).toBe(409);
     expect(duplicate.body.error.code).toBe("OWNER_ALREADY_HAS_BUSINESS");
   });
+
+  it("rejects a taken slug, an unknown timezone, and anonymous onboarding", async () => {
+    const app = createTestApp();
+    const business = { name: "Nile Clean", slug: "nile-clean", phone: "+251911000099" };
+    const onboard = (body: object) =>
+      request(app)
+        .post("/api/v1/owner/onboarding")
+        .set("Authorization", "Bearer token-new-owner")
+        .send(body);
+
+    const taken = await onboard({ ...business, slug: "sparkle-clean" });
+    expect(taken.status).toBe(409);
+    expect(taken.body.error.code).toBe("SLUG_TAKEN");
+
+    const badTimezone = await onboard({ ...business, timezone: "Africa/Atlantis" });
+    expect(badTimezone.status).toBe(422);
+    expect(badTimezone.body.error.details[0].path).toBe("timezone");
+
+    const anonymous = await request(app)
+      .post("/api/v1/owner/onboarding")
+      .send(business);
+    expect(anonymous.status).toBe(401);
+  });
+
+  it("lets a customer open a business but not a cleaner", async () => {
+    const app = createTestApp();
+    const onboard = (token: string, slug: string) =>
+      request(app)
+        .post("/api/v1/owner/onboarding")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ name: "Nile Clean", slug, phone: "+251911000099" });
+
+    const cleaner = await onboard("token-cleaner-a", "cleaner-business");
+    expect(cleaner.status).toBe(409);
+    expect(cleaner.body.error.code).toBe("ACCOUNT_IS_CLEANER");
+
+    const me = await request(app)
+      .get("/api/v1/me")
+      .set("Authorization", "Bearer token-cleaner-a");
+    expect(me.body.membership.role).toBe("cleaner");
+
+    const customer = await onboard("token-customer-a", "customer-business");
+    expect(customer.status).toBe(201);
+  });
 });

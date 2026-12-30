@@ -11,15 +11,19 @@ export function isSupabaseConfigured() {
   );
 }
 
+let browserClient: SupabaseClient | null = null;
+
+/** One client per tab, so session refresh and email-link handling run once. */
 export function createBrowserSupabaseClient(): SupabaseClient | null {
   if (!isSupabaseConfigured()) {
     return null;
   }
 
-  return createClient(
+  browserClient ??= createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL as string,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string,
   );
+  return browserClient;
 }
 
 export async function getAccessToken() {
