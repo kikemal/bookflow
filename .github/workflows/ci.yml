@@ -44,3 +44,18 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end test
+        run: npm run e2e
+
+      - name: Keep the trace of a failed browser test
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: apps/web/test-results
+          if-no-files-found: ignore
+          retention-days: 7

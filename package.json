@@ -19,6 +19,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "pretest": "npm run build -w @bookflow/shared",
     "test": "npm run test --workspaces --if-present",
+    "e2e": "npm run build -w @bookflow/shared && npm run e2e -w @bookflow/web",
     "predev": "npm run build -w @bookflow/shared",
     "migrate": "npm run migrate -w @bookflow/api",
     "build": "npm run build -w @bookflow/shared && npm run build -w @bookflow/api && npm run build -w @bookflow/web",
