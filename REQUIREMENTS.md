@@ -182,7 +182,7 @@ These defaults were approved for the portfolio MVP. Do not silently change them.
 - **Approval time:** owner may confirm the requested time or set a different scheduled start. End time is derived from the booking duration snapshot.
 - **Cleaner unavailable after confirmation:** owner cancels the booking. No automatic cancellation and no reassignment flow in the MVP.
 - **Address:** required free-text service address. No geographic service-area rules.
-- **Guest access:** high-entropy token returned once at booking creation; store only a hash; expire after 30 days.
+- **Guest access:** high-entropy token returned once at booking creation; store only a hash; expire 30 days after the appointment ends.
 - **Notifications:** in-app status and action feedback only. Email/SMS later.
 - **Booking email:** optional. Phone is required.
 - **Cleaner login:** included. Owner adds a cleaner; the cleaner account links by email.

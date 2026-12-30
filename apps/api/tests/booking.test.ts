@@ -121,15 +121,15 @@ describe("customer booking flow", () => {
     expect(otherDetail.status).toBe(404);
   });
 
-  it("stores only a hash of the guest token with a 30-day expiry", async () => {
+  it("stores only a hash of the guest token, valid until 30 days after the visit", async () => {
     const { app, repository } = createTestApp();
     const response = await request(app).post("/api/v1/bookings").send(bookingPayload());
     const [access] = repository.guestAccess;
 
     expect(JSON.stringify(repository)).not.toContain(response.body.guestAccessToken);
     expect(access.tokenHash).toMatch(/^[0-9a-f]{64}$/);
-    const days = (new Date(access.expiresAt).getTime() - Date.now()) / 86_400_000;
-    expect(days).toBeCloseTo(30, 1);
+    const visitEnd = new Date(response.body.booking.preferredEndAt).getTime();
+    expect(new Date(access.expiresAt).getTime() - visitEnd).toBe(30 * 86_400_000);
   });
 
   it("keeps snapshots after the service is edited and deactivated", async () => {

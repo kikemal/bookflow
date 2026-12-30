@@ -144,7 +144,8 @@ export type BookingRepository = {
     businessId: string,
   ): Promise<BookingHistoryEntry[]>;
   /**
-   * Locks the booking and cleaner, runs `plan`, then confirms the booking. An error
+   * Locks the booking and cleaner, runs `plan`, then confirms the booking. A guest's
+   * access is extended to `guestAccessExpiresAt` but never shortened. An error
    * from `plan` aborts the approval. Null means the booking is not in this business.
    */
   approveBooking(
@@ -157,6 +158,7 @@ export type BookingRepository = {
     plan: (context: ApprovalContext) => {
       scheduledStartAt: string;
       scheduledEndAt: string;
+      guestAccessExpiresAt: string;
     },
   ): Promise<BookingRecord | null>;
   /**

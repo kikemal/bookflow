@@ -116,7 +116,8 @@ export function BookingForm({
         {guestAccessToken ? (
           <div>
             <p>
-              Save this guest access token. It is shown once and is valid for 30 days.
+              Save this guest access token. It is shown once and works until 30 days
+              after your appointment.
             </p>
             <code className="mt-2 block rounded-lg bg-zinc-100 p-3 break-all select-all dark:bg-zinc-900">
               {guestAccessToken}

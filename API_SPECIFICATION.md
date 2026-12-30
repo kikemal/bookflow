@@ -93,7 +93,7 @@ Contract details:
 
 ### Guest access — `POST /guest-bookings/access`, `/cancel`, and `/cancellation-requests`
 
-All accept `{ "token": "..." }` and return `{ "booking": { ... } }`. A cancellation request also accepts `reason` and returns `201`; its rules match the customer route below. Unknown, expired, or revoked tokens return `404 BOOKING_NOT_FOUND`. Tokens expire 30 days after creation. The web app passes the token in the URL fragment (`/bookings/guest#token=...`) so it is not sent to the web server.
+All accept `{ "token": "..." }` and return `{ "booking": { ... } }`. A cancellation request also accepts `reason` and returns `201`; its rules match the customer route below. Unknown, expired, or revoked tokens return `404 BOOKING_NOT_FOUND`. Tokens expire 30 days after the appointment ends. Approving a later time extends them; an earlier time does not shorten them. The web app passes the token in the URL fragment (`/bookings/guest#token=...`) so it is not sent to the web server.
 
 ## 3. Customer routes
 

@@ -4,6 +4,13 @@ import { AppError } from "../../errors.js";
 const DEVELOPMENT_PEPPER = "test-guest-token-pepper";
 const PLACEHOLDER_PEPPER = "replace-with-a-long-random-string";
 
+const ACCESS_AFTER_VISIT_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Guests keep access until 30 days after the appointment ends. */
+export function guestAccessExpiry(appointmentEnd: Date) {
+  return new Date(appointmentEnd.getTime() + ACCESS_AFTER_VISIT_MS).toISOString();
+}
+
 export function createGuestToken() {
   return randomBytes(32).toString("base64url");
 }

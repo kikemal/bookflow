@@ -9,6 +9,7 @@ import { AppError } from "../../errors.js";
 import { parse } from "../../utils/validate.js";
 import { notFound, toPublicBooking } from "./booking-service.js";
 import { assertTransition } from "./booking-transitions.js";
+import { guestAccessExpiry } from "./guest-token.js";
 import { planApproval } from "./schedule.js";
 
 /** The owner's identity and business, both resolved on the server. */
@@ -69,7 +70,13 @@ export async function approveBooking(
       businessId: owner.businessId,
       changedByUserId: owner.userId,
     },
-    (context) => planApproval(context, scheduledStartAt),
+    (context) => {
+      const schedule = planApproval(context, scheduledStartAt);
+      return {
+        ...schedule,
+        guestAccessExpiresAt: guestAccessExpiry(new Date(schedule.scheduledEndAt)),
+      };
+    },
   );
   return ownerDetail(bookings, owner, approved);
 }

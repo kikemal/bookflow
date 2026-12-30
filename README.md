@@ -23,7 +23,7 @@ Rules the API and database enforce:
 - Each business sees only its own data. Another business's records return `404`.
 - A cleaner cannot be double-booked, even when two approvals arrive at the same moment.
 - Changing a service never changes the price or duration of existing bookings.
-- Guest links use random tokens that expire. Only a hash is stored.
+- Guest links use random tokens that expire 30 days after the appointment. Only a hash is stored.
 - Revenue counts recorded payments, not booking prices.
 
 ## Architecture
@@ -132,7 +132,6 @@ See the [deployment guide](docs/DEPLOYMENT.md).
 - Not deployed yet.
 - No forgot-password page and no way to resend a confirmation email.
 - No email or SMS notifications.
-- Guest links expire after 30 days, but a booking can be up to 60 days ahead.
 - Rate limits are kept in memory, so run a single API instance.
 
 ## More documentation

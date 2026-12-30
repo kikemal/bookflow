@@ -13,6 +13,7 @@ import { parse } from "../../utils/validate.js";
 import {
   createGuestToken,
   getGuestTokenPepper,
+  guestAccessExpiry,
   hashGuestToken,
 } from "./guest-token.js";
 
@@ -20,7 +21,6 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const MIN_LEAD_MS = 2 * HOUR_MS;
 const MAX_LEAD_MS = 60 * DAY_MS;
-const GUEST_TOKEN_TTL_MS = 30 * DAY_MS;
 
 function canCustomerCancel(booking: BookingRecord) {
   return booking.status === "pending";
@@ -127,7 +127,9 @@ export async function createBooking(
     guestAccess: guestAccessToken
       ? {
           tokenHash: hashGuestToken(guestAccessToken, getGuestTokenPepper()),
-          expiresAt: new Date(Date.now() + GUEST_TOKEN_TTL_MS).toISOString(),
+          expiresAt: guestAccessExpiry(
+            new Date(start.getTime() + service.durationMinutes * 60 * 1000),
+          ),
         }
       : null,
   });

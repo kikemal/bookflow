@@ -540,6 +540,7 @@ export class MemoryStore
     plan: (context: ApprovalContext) => {
       scheduledStartAt: string;
       scheduledEndAt: string;
+      guestAccessExpiresAt: string;
     },
   ) {
     const booking = await this.findBookingForBusiness(
@@ -554,7 +555,7 @@ export class MemoryStore
       this.cleaners.find(
         (item) => item.id === input.cleanerId && item.businessId === input.businessId,
       ) ?? null;
-    const schedule = plan({
+    const { guestAccessExpiresAt, ...schedule } = plan({
       booking,
       cleaner,
       businessHours: this.businessHours.get(input.businessId) ?? [],
@@ -577,6 +578,11 @@ export class MemoryStore
       status: "confirmed",
       assignedCleaner: cleaner && { id: cleaner.id, fullName: cleaner.fullName },
     });
+    for (const access of this.guestAccess) {
+      if (access.bookingId === booking.id && access.expiresAt < guestAccessExpiresAt) {
+        access.expiresAt = guestAccessExpiresAt;
+      }
+    }
     this.addHistory(booking, from, "owner", null);
     return booking;
   }

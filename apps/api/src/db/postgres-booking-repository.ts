@@ -431,6 +431,7 @@ export class PostgresBookingRepository implements BookingRepository {
     plan: (context: ApprovalContext) => {
       scheduledStartAt: string;
       scheduledEndAt: string;
+      guestAccessExpiresAt: string;
     },
   ) {
     try {
@@ -456,6 +457,11 @@ export class PostgresBookingRepository implements BookingRepository {
             schedule.scheduledStartAt,
             schedule.scheduledEndAt,
           ],
+        );
+        await client.query(
+          `UPDATE guest_booking_access SET expires_at = GREATEST(expires_at, $2)
+           WHERE booking_id = $1`,
+          [booking.id, schedule.guestAccessExpiresAt],
         );
         await addHistory(
           client,

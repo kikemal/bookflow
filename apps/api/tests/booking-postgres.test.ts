@@ -465,6 +465,25 @@ describe.skipIf(missingRuntime)("bookings on Postgres", { timeout: 30_000 }, () 
     expect(await open()).toBe(404);
   });
 
+  it("extends guest access when a later time is approved, but never shortens it", async () => {
+    const expiry = async (id: string) =>
+      (
+        await getPool().query(
+          "SELECT expires_at FROM guest_booking_access WHERE booking_id = $1",
+          [id],
+        )
+      ).rows[0].expires_at.getTime();
+    // The requested visit is 10:00 to 12:00.
+    const requested = new Date(at("12:00")).getTime() + 30 * 86_400_000;
+    const [later, earlier] = [await book(""), await book("")];
+    expect(await expiry(later.id)).toBe(requested);
+
+    expect((await approve(later.id, cleaners[0], "14:00")).status).toBe(200);
+    expect((await approve(earlier.id, cleaners[1], "08:00")).status).toBe(200);
+    expect(await expiry(later.id)).toBe(requested + 4 * 3_600_000);
+    expect(await expiry(earlier.id)).toBe(requested);
+  });
+
   it("filters a 25-hour day when clocks go back", async () => {
     const [before, first, last] = [await book(), await book(), await book()];
     await getPool().query("UPDATE businesses SET timezone = 'America/New_York'");
