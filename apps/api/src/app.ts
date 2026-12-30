@@ -24,6 +24,7 @@ import { createBookingController } from "./modules/bookings/booking-controller.j
 import { createOwnerBookingController } from "./modules/bookings/owner-booking-controller.js";
 import { createOwnerBusinessController } from "./modules/businesses/owner-business-controller.js";
 import { createPublicBusinessController } from "./modules/businesses/public-business-controller.js";
+import { createCleanerJobRouter } from "./modules/cleaner/job-routes.js";
 import { createOwnerCatalogController } from "./modules/services/owner-service-controller.js";
 import { createTeamRouter } from "./modules/team/team-routes.js";
 import { asyncHandler } from "./utils/async-handler.js";
@@ -178,6 +179,7 @@ export function createApp(deps: AppDeps = {}) {
     ["reject", ownerBookings.reject],
     ["cancel", ownerBookings.cancel],
     ["cancellation-decision", ownerBookings.decideCancellation],
+    ["payment", ownerBookings.payment],
   ] as const) {
     app.post(
       `/api/v1/owner/bookings/:bookingId/${path}`,
@@ -186,6 +188,18 @@ export function createApp(deps: AppDeps = {}) {
       asyncHandler(handler),
     );
   }
+  app.get(
+    "/api/v1/owner/summary",
+    requireAuth,
+    authorize("owner"),
+    asyncHandler(ownerBookings.summary),
+  );
+  app.use(
+    "/api/v1/cleaner",
+    requireAuth,
+    authorize("cleaner"),
+    createCleanerJobRouter(bookingRepository),
+  );
   app.use(
     "/api/v1/owner",
     requireAuth,

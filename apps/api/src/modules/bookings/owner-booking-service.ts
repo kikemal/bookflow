@@ -23,10 +23,11 @@ export function toOwnerBooking(booking: BookingRecord) {
     customerPhone: booking.customerPhoneSnapshot,
     customerEmail: booking.customerEmailSnapshot,
     cleaner: booking.assignedCleaner,
+    payment: booking.payment,
   };
 }
 
-async function detail(
+export async function ownerDetail(
   bookings: BookingRepository,
   owner: OwnerScope,
   booking: BookingRecord | null,
@@ -46,7 +47,7 @@ export async function getOwnerBooking(
   rawBookingId: unknown,
 ) {
   const bookingId = parse(bookingIdSchema, rawBookingId, 400);
-  return detail(
+  return ownerDetail(
     bookings,
     owner,
     await bookings.findBookingForBusiness(bookingId, owner.businessId),
@@ -70,7 +71,7 @@ export async function approveBooking(
     },
     (context) => planApproval(context, scheduledStartAt),
   );
-  return detail(bookings, owner, approved);
+  return ownerDetail(bookings, owner, approved);
 }
 
 export async function closeBooking(
@@ -92,7 +93,7 @@ export async function closeBooking(
     },
     (booking) => assertTransition(booking.status, to),
   );
-  return detail(bookings, owner, closed);
+  return ownerDetail(bookings, owner, closed);
 }
 
 function assertOpenRequest(booking: BookingRecord) {
@@ -128,5 +129,5 @@ export async function decideCancellation(
           { bookingId, businessId, reason, decidedByUserId: userId },
           assertOpenRequest,
         );
-  return detail(bookings, owner, decided);
+  return ownerDetail(bookings, owner, decided);
 }

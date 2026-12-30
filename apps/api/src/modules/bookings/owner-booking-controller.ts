@@ -4,6 +4,7 @@ import type { BookingRepository } from "../../db/booking-repository.js";
 import { AppError } from "../../errors.js";
 import { requireBusinessId } from "../../middleware/authorize.js";
 import { parse } from "../../utils/validate.js";
+import { getOwnerSummary, recordPayment } from "../payments/payment-service.js";
 import {
   approveBooking,
   closeBooking,
@@ -60,6 +61,15 @@ export function createOwnerBookingController(bookings: BookingRepository) {
         res,
         await closeBooking(bookings, ownerScope(req), bookingId, "cancelled", req.body),
       );
+    },
+
+    async payment(req: Request, res: Response) {
+      const { bookingId } = req.params;
+      send(res, await recordPayment(bookings, ownerScope(req), bookingId, req.body));
+    },
+
+    async summary(req: Request, res: Response) {
+      send(res, await getOwnerSummary(bookings, ownerScope(req)));
     },
 
     async decideCancellation(req: Request, res: Response) {

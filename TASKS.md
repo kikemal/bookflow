@@ -85,12 +85,12 @@ Build incrementally. Do not generate the whole application in one Cursor request
 
 ## Phase 6 — Cleaner workflow and offline payments
 
-- [ ] Cleaner sees only own assigned jobs.
-- [ ] Cleaner marks confirmed job in progress.
-- [ ] Cleaner marks in-progress job completed.
-- [ ] Owner records offline payment status/method/amount.
-- [ ] Payment totals derive from recorded paid payments only.
-- [ ] Add role/tenant tests.
+- [x] Cleaner sees only own assigned jobs.
+- [x] Cleaner marks confirmed job in progress.
+- [x] Cleaner marks in-progress job completed.
+- [x] Owner records offline payment status/method/amount.
+- [x] Payment totals derive from recorded paid payments only.
+- [x] Add role/tenant tests.
 
 **Exit:** booking can be completed and payment recorded accurately.
 

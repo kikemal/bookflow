@@ -1,9 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { apiRequest, errorMessage } from "./api";
+import { authorizedRequest, useApiData, type RequestOptions } from "./api-data";
 import type { CustomerBooking } from "./booking";
-import { getAccessToken } from "./supabase/client";
 
 export type OwnerBusiness = { name: string; slug: string; timezone: string };
 
@@ -37,6 +35,17 @@ export type OwnerBooking = Omit<
   customerPhone: string;
   customerEmail: string | null;
   cleaner: { id: string; fullName: string } | null;
+  payment: {
+    status: "paid" | "unpaid";
+    amountMinor: number;
+    currency: string;
+    method: string | null;
+    paidAt: string | null;
+  } | null;
+};
+
+export type OwnerSummary = {
+  paid: { currency: string; amountMinor: number; count: number }[];
 };
 
 export type BookingHistoryEntry = {
@@ -62,42 +71,10 @@ export const weekdayNames = [
   "Saturday",
 ];
 
-export async function ownerRequest<T>(
-  path: string,
-  options: {
-    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-    body?: unknown;
-  } = {},
-) {
-  const token = await getAccessToken();
-  if (!token) {
-    throw new Error("Sign in as a business owner to use this page.");
-  }
-  return apiRequest<T>(`/api/v1/owner${path}`, { ...options, token });
+export function ownerRequest<T>(path: string, options?: RequestOptions) {
+  return authorizedRequest<T>(`/owner${path}`, options);
 }
 
-/** Loads owner data for a page. State is cleared when the page is hidden. */
 export function useOwnerData<T>(path: string) {
-  const [state, setState] = useState<{ data: T | null; error: string }>({
-    data: null,
-    error: "",
-  });
-
-  useEffect(() => {
-    let cancelled = false;
-    ownerRequest<T>(path)
-      .then((data) => {
-        if (!cancelled) setState({ data, error: "" });
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) setState({ data: null, error: errorMessage(caught) });
-      });
-    return () => {
-      cancelled = true;
-      setState({ data: null, error: "" });
-    };
-  }, [path]);
-
-  const setData = useCallback((data: T) => setState({ data, error: "" }), []);
-  return { ...state, setData };
+  return useApiData<T>(`/owner${path}`);
 }

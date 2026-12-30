@@ -84,7 +84,13 @@ function SignedInAccount({ me }: { me: Me }) {
             Open business workspace
           </Link>
         </p>
-      ) : role === "cleaner" ? null : (
+      ) : role === "cleaner" ? (
+        <p>
+          <Link className={buttonClass} href="/cleaner">
+            Open my jobs
+          </Link>
+        </p>
+      ) : (
         <p>
           Run a cleaning business?{" "}
           <Link className="underline" href="/business/new">

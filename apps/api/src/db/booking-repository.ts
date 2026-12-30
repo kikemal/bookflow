@@ -1,8 +1,11 @@
 import type {
   BookingHistoryEntry,
+  BookingPayment,
   BookingStatus,
   CancellationRequest,
   DayHours,
+  OwnerSummary,
+  PaymentMethod,
 } from "@bookflow/shared";
 import type { CleanerRecord } from "./auth-repository.js";
 
@@ -34,7 +37,11 @@ export type BookingRecord = {
   cancellationReason: string | null;
   /** The open request, or else the most recent one. */
   cancellationRequest: CancellationRequest | null;
+  payment: BookingPayment | null;
 };
+
+/** Both ids are required, so a job is only found inside the cleaner's own business. */
+export type CleanerJobScope = { businessId: string; cleanerId: string };
 
 /** Facts for an approval, read after the booking and cleaner are locked. */
 export type ApprovalContext = {
@@ -95,6 +102,34 @@ export type BookingRepository = {
     bookingId: string,
     businessId: string,
   ): Promise<BookingRecord | null>;
+  /** Every booking assigned to the cleaner, soonest first. */
+  listBookingsForCleaner(scope: CleanerJobScope): Promise<BookingRecord[]>;
+  findBookingForCleaner(
+    bookingId: string,
+    scope: CleanerJobScope,
+  ): Promise<BookingRecord | null>;
+  /** `check` sees the locked booking and may throw. Null means it is not their job. */
+  progressBookingForCleaner(
+    input: CleanerJobScope & {
+      bookingId: string;
+      userId: string;
+      to: "in_progress" | "completed";
+    },
+    check: (booking: BookingRecord) => void,
+  ): Promise<BookingRecord | null>;
+  /** Saves the booking's single payment. Amount and currency come from its snapshot. */
+  recordPayment(
+    input: {
+      businessId: string;
+      bookingId: string;
+      status: "paid" | "unpaid";
+      method: PaymentMethod | null;
+      paidAt: string | null;
+      recordedByUserId: string;
+    },
+    check: (booking: BookingRecord) => void,
+  ): Promise<BookingRecord | null>;
+  sumPaidPayments(businessId: string): Promise<OwnerSummary["paid"]>;
   cancelPendingBooking(input: {
     bookingId: string;
     customerId: string;

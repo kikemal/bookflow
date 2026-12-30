@@ -19,6 +19,7 @@ const actions: Partial<Record<BookingStatus, string>> = {
   confirmed: "approved",
   rejected: "rejected",
   cancelled: "cancelled",
+  in_progress: "started",
 };
 
 export function assertTransition(from: BookingStatus, to: BookingStatus) {

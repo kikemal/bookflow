@@ -248,6 +248,17 @@ Only pending bookings can be rejected. The reason is shown to the customer.
 
 Validate amount and currency against booking snapshot/business policy. Do not accept payment gateway tokens. MVP supports offline recording only.
 
+- Returns `200 { "booking", "history" }`. The owner's `booking.payment` is `null` or `{ "status", "amountMinor", "currency", "method", "paidAt" }`. Customers and cleaners do not see it.
+- `amountMinor` must equal the booking price (`422 PAYMENT_AMOUNT_MISMATCH`). The currency comes from the booking.
+- `method` is `cash`, `bank_transfer`, or `other`. `paidAt` defaults to now and cannot be in the future (`422 PAYMENT_DATE_IN_FUTURE`).
+- Only confirmed, in-progress, and completed bookings can be marked as paid (`409 PAYMENT_NOT_ALLOWED`).
+- `{ "status": "unpaid" }` undoes a recorded payment in any booking status, for example after a refund. Without one it returns `409 NO_PAYMENT_RECORDED`.
+- Each booking has one payment record. Recording again replaces it.
+
+### Summary
+
+`GET /owner/summary` returns `{ "paid": [{ "currency", "amountMinor", "count" }] }`, with one entry per currency. Only recorded `paid` payments count, never booking prices.
+
 ## 5. Cleaner routes
 
 | Method | Endpoint | Purpose |
@@ -258,6 +269,12 @@ Validate amount and currency against booking snapshot/business policy. Do not ac
 | POST | `/cleaner/jobs/:bookingId/complete` | Mark in-progress job completed |
 
 The cleaner identity must map to the cleaner record on the server. A cleaner cannot access another cleaner's assignments.
+
+- The list returns `{ "jobs": [...] }`, soonest first, in every status. The other routes return `{ "job": { ... } }`.
+- A job has `id`, `status`, `businessName`, `timezone`, `serviceName`, `scheduledStartAt`, `scheduledEndAt`, `durationMinutes`, `customerName`, `address`, `instructions`, and `cancellationRequested`. It leaves out the customer's contact details, the price, and payment.
+- A job that is not assigned to this cleaner returns `404 JOB_NOT_FOUND`. A malformed id returns `400`.
+- An action the current status does not allow returns `409 INVALID_BOOKING_TRANSITION`.
+- A job with an open cancellation request returns `409 CANCELLATION_PENDING` until the owner decides.
 
 ## 6. Health and operational routes
 

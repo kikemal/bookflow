@@ -1,4 +1,9 @@
-import type { BookingHistoryEntry, CancellationRequest } from "@bookflow/shared";
+import type {
+  BookingHistoryEntry,
+  BookingPayment,
+  CancellationRequest,
+  PaymentMethod,
+} from "@bookflow/shared";
 import type pg from "pg";
 import { scheduleConflict } from "../modules/bookings/schedule.js";
 import type {
@@ -6,6 +11,7 @@ import type {
   BookingRecord,
   BookingRepository,
   BookingStatus,
+  CleanerJobScope,
   CreateBookingRecordInput,
   GuestAccessRecord,
 } from "./booking-repository.js";
@@ -61,6 +67,15 @@ function mapBooking(row: Record<string, unknown>): BookingRecord {
           decidedAt: toIsoOrNull(row.request_decided_at),
         }
       : null,
+    payment: row.payment_status
+      ? {
+          status: row.payment_status as BookingPayment["status"],
+          amountMinor: Number(row.payment_amount_minor),
+          currency: String(row.payment_currency),
+          method: (row.payment_method as PaymentMethod | null) ?? null,
+          paidAt: toIsoOrNull(row.payment_paid_at),
+        }
+      : null,
   };
 }
 
@@ -79,10 +94,14 @@ function selectBookings(source: string) {
        LIMIT 1) AS cancellation_reason,
       r.status AS request_status, r.reason AS request_reason,
       r.decision_reason AS request_decision_reason,
-      r.requested_at AS request_requested_at, r.decided_at AS request_decided_at
+      r.requested_at AS request_requested_at, r.decided_at AS request_decided_at,
+      p.status AS payment_status, p.amount_minor AS payment_amount_minor,
+      p.currency AS payment_currency, p.method AS payment_method,
+      p.paid_at AS payment_paid_at
     FROM ${source} b
     JOIN businesses biz ON biz.id = b.business_id
     LEFT JOIN cleaners c ON c.id = b.assigned_cleaner_id
+    LEFT JOIN payments p ON p.booking_id = b.id
     LEFT JOIN LATERAL (
       SELECT * FROM cancellation_requests cr
       WHERE cr.booking_id = b.id
@@ -99,15 +118,21 @@ function selectBookings(source: string) {
 async function lockBooking(
   client: pg.PoolClient,
   bookingId: string,
-  scope: { businessId: string } | { customerId: string },
+  scope: { businessId: string } | { customerId: string } | CleanerJobScope,
 ) {
-  const [column, scopeId] =
-    "businessId" in scope
-      ? ["business_id", scope.businessId]
-      : ["customer_id", scope.customerId];
   const locked = await client.query(
-    `SELECT 1 FROM bookings WHERE id = $1 AND ${column} = $2 FOR UPDATE`,
-    [bookingId, scopeId],
+    `SELECT 1 FROM bookings
+     WHERE id = $1
+       AND ($2::uuid IS NULL OR business_id = $2)
+       AND ($3::uuid IS NULL OR customer_id = $3)
+       AND ($4::uuid IS NULL OR assigned_cleaner_id = $4)
+     FOR UPDATE`,
+    [
+      bookingId,
+      "businessId" in scope ? scope.businessId : null,
+      "customerId" in scope ? scope.customerId : null,
+      "cleanerId" in scope ? scope.cleanerId : null,
+    ],
   );
   return locked.rows[0] ? readBooking(client, bookingId) : null;
 }
@@ -123,15 +148,23 @@ async function addHistory(
   client: pg.PoolClient,
   booking: BookingRecord,
   to: BookingStatus,
-  changedByUserId: string,
+  changedBy: { userId: string; role: "owner" | "cleaner" },
   note: string | null,
 ) {
   await client.query(
     `INSERT INTO booking_status_history (
        business_id, booking_id, from_status, to_status,
        changed_by_user_id, changed_by_role, note
-     ) VALUES ($1, $2, $3, $4, $5, 'owner', $6)`,
-    [booking.businessId, booking.id, booking.status, to, changedByUserId, note],
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      booking.businessId,
+      booking.id,
+      booking.status,
+      to,
+      changedBy.userId,
+      changedBy.role,
+      note,
+    ],
   );
 }
 
@@ -371,7 +404,9 @@ export class PostgresBookingRepository implements BookingRepository {
   ) {
     try {
       return await inTransaction(async (client) => {
-        const booking = await lockBooking(client, input.bookingId, input);
+        const booking = await lockBooking(client, input.bookingId, {
+          businessId: input.businessId,
+        });
         if (!booking) {
           return null;
         }
@@ -391,7 +426,13 @@ export class PostgresBookingRepository implements BookingRepository {
             schedule.scheduledEndAt,
           ],
         );
-        await addHistory(client, booking, "confirmed", input.changedByUserId, null);
+        await addHistory(
+          client,
+          booking,
+          "confirmed",
+          { userId: input.changedByUserId, role: "owner" },
+          null,
+        );
         return readBooking(client, booking.id);
       });
     } catch (error) {
@@ -414,7 +455,9 @@ export class PostgresBookingRepository implements BookingRepository {
     check: (booking: BookingRecord) => void,
   ) {
     return inTransaction(async (client) => {
-      const booking = await lockBooking(client, input.bookingId, input);
+      const booking = await lockBooking(client, input.bookingId, {
+        businessId: input.businessId,
+      });
       if (!booking) {
         return null;
       }
@@ -449,7 +492,13 @@ export class PostgresBookingRepository implements BookingRepository {
           [booking.id, input.businessId, Boolean(approved.rowCount)],
         );
       }
-      await addHistory(client, booking, input.to, input.changedByUserId, input.reason);
+      await addHistory(
+        client,
+        booking,
+        input.to,
+        { userId: input.changedByUserId, role: "owner" },
+        input.reason,
+      );
       return readBooking(client, booking.id);
     });
   }
@@ -502,6 +551,117 @@ export class PostgresBookingRepository implements BookingRepository {
       );
       return readBooking(client, booking.id);
     });
+  }
+
+  async listBookingsForCleaner(scope: CleanerJobScope) {
+    const result = await getPool().query(
+      `${selectBookings("bookings")}
+       WHERE b.assigned_cleaner_id = $1 AND b.business_id = $2
+       ORDER BY b.scheduled_start_at, b.id`,
+      [scope.cleanerId, scope.businessId],
+    );
+    return result.rows.map(mapBooking);
+  }
+
+  async findBookingForCleaner(bookingId: string, scope: CleanerJobScope) {
+    const result = await getPool().query(
+      `${selectBookings("bookings")}
+       WHERE b.id = $1 AND b.assigned_cleaner_id = $2 AND b.business_id = $3`,
+      [bookingId, scope.cleanerId, scope.businessId],
+    );
+    return result.rows[0] ? mapBooking(result.rows[0]) : null;
+  }
+
+  async progressBookingForCleaner(
+    input: CleanerJobScope & {
+      bookingId: string;
+      userId: string;
+      to: "in_progress" | "completed";
+    },
+    check: (booking: BookingRecord) => void,
+  ) {
+    return inTransaction(async (client) => {
+      const booking = await lockBooking(client, input.bookingId, {
+        businessId: input.businessId,
+        cleanerId: input.cleanerId,
+      });
+      if (!booking) {
+        return null;
+      }
+      check(booking);
+      await client.query(`UPDATE bookings SET status = $2 WHERE id = $1`, [
+        booking.id,
+        input.to,
+      ]);
+      await addHistory(
+        client,
+        booking,
+        input.to,
+        { userId: input.userId, role: "cleaner" },
+        null,
+      );
+      return readBooking(client, booking.id);
+    });
+  }
+
+  async recordPayment(
+    input: {
+      businessId: string;
+      bookingId: string;
+      status: "paid" | "unpaid";
+      method: PaymentMethod | null;
+      paidAt: string | null;
+      recordedByUserId: string;
+    },
+    check: (booking: BookingRecord) => void,
+  ) {
+    return inTransaction(async (client) => {
+      const booking = await lockBooking(client, input.bookingId, {
+        businessId: input.businessId,
+      });
+      if (!booking) {
+        return null;
+      }
+      check(booking);
+      await client.query(
+        `INSERT INTO payments (
+           business_id, booking_id, amount_minor, currency,
+           status, method, paid_at, recorded_by_user_id
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (booking_id) DO UPDATE
+         SET amount_minor = EXCLUDED.amount_minor, currency = EXCLUDED.currency,
+             status = EXCLUDED.status, method = EXCLUDED.method,
+             paid_at = EXCLUDED.paid_at,
+             recorded_by_user_id = EXCLUDED.recorded_by_user_id`,
+        [
+          booking.businessId,
+          booking.id,
+          booking.priceMinorSnapshot,
+          booking.currencySnapshot,
+          input.status,
+          input.method,
+          input.paidAt,
+          input.recordedByUserId,
+        ],
+      );
+      return readBooking(client, booking.id);
+    });
+  }
+
+  async sumPaidPayments(businessId: string) {
+    const result = await getPool().query(
+      `SELECT currency, SUM(amount_minor) AS amount_minor, COUNT(*) AS count
+       FROM payments
+       WHERE business_id = $1 AND status = 'paid'
+       GROUP BY currency
+       ORDER BY currency`,
+      [businessId],
+    );
+    return result.rows.map((row) => ({
+      currency: String(row.currency),
+      amountMinor: Number(row.amount_minor),
+      count: Number(row.count),
+    }));
   }
 
   async cancelPendingBooking(input: {

@@ -33,7 +33,10 @@ export function OwnerGate({ children }: { children: ReactNode }) {
         </>
       ) : state.me.membership.role === "cleaner" ? (
         <p className="text-sm">
-          This account belongs to a cleaner. Only the business owner can use this area.
+          This account belongs to a cleaner. Only the business owner can use this area.{" "}
+          <Link className="underline" href="/cleaner">
+            Open my jobs
+          </Link>
         </p>
       ) : (
         <>

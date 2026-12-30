@@ -4,6 +4,8 @@ import type {
   CleanerUpdateInput,
   DayHours,
   OwnerBusinessUpdateInput,
+  OwnerSummary,
+  PaymentMethod,
   ServiceCreateInput,
   ServiceUpdateInput,
 } from "@bookflow/shared";
@@ -14,6 +16,7 @@ import type {
   BookingRecord,
   BookingRepository,
   BookingStatus,
+  CleanerJobScope,
   CreateBookingRecordInput,
   GuestAccessRecord,
 } from "./booking-repository.js";
@@ -170,6 +173,7 @@ export class MemoryStore
       rejectionReason: null,
       cancellationReason: null,
       cancellationRequest: null,
+      payment: null,
     };
     this.bookings.push(booking);
     this.addHistory(booking, null, input.changedByRole, null);
@@ -365,6 +369,87 @@ export class MemoryStore
     }
     this.unavailability.splice(index, 1);
     return true;
+  }
+
+  async listBookingsForCleaner(scope: CleanerJobScope) {
+    return this.bookings
+      .filter(
+        (booking) =>
+          booking.businessId === scope.businessId &&
+          booking.assignedCleaner?.id === scope.cleanerId,
+      )
+      .sort((a, b) =>
+        (a.scheduledStartAt ?? "").localeCompare(b.scheduledStartAt ?? ""),
+      );
+  }
+
+  async findBookingForCleaner(bookingId: string, scope: CleanerJobScope) {
+    const jobs = await this.listBookingsForCleaner(scope);
+    return jobs.find((booking) => booking.id === bookingId) ?? null;
+  }
+
+  async progressBookingForCleaner(
+    input: CleanerJobScope & {
+      bookingId: string;
+      userId: string;
+      to: "in_progress" | "completed";
+    },
+    check: (booking: BookingRecord) => void,
+  ) {
+    const booking = await this.findBookingForCleaner(input.bookingId, input);
+    if (!booking) {
+      return null;
+    }
+    check(booking);
+    const from = booking.status;
+    booking.status = input.to;
+    this.addHistory(booking, from, "cleaner", null);
+    return booking;
+  }
+
+  async recordPayment(
+    input: {
+      businessId: string;
+      bookingId: string;
+      status: "paid" | "unpaid";
+      method: PaymentMethod | null;
+      paidAt: string | null;
+      recordedByUserId: string;
+    },
+    check: (booking: BookingRecord) => void,
+  ) {
+    const booking = await this.findBookingForBusiness(
+      input.bookingId,
+      input.businessId,
+    );
+    if (!booking) {
+      return null;
+    }
+    check(booking);
+    booking.payment = {
+      status: input.status,
+      amountMinor: booking.priceMinorSnapshot,
+      currency: booking.currencySnapshot,
+      method: input.method,
+      paidAt: input.paidAt,
+    };
+    return booking;
+  }
+
+  async sumPaidPayments(businessId: string) {
+    const totals = new Map<string, OwnerSummary["paid"][number]>();
+    for (const { businessId: owner, payment } of this.bookings) {
+      if (owner !== businessId || payment?.status !== "paid") continue;
+      const total = totals.get(payment.currency) ?? {
+        currency: payment.currency,
+        amountMinor: 0,
+        count: 0,
+      };
+      total.amountMinor += payment.amountMinor;
+      total.count += 1;
+      totals.set(payment.currency, total);
+    }
+    return [...totals.values()].sort((a, b) => a.currency.localeCompare(b.currency));
   }
 
   async cancelPendingBooking(input: {

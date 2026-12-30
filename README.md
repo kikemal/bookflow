@@ -4,7 +4,7 @@ BookFlow is a portfolio MVP for a multi-tenant booking and operations platform f
 
 ## Current status
 
-Phase 5 approval, assignment, and cancellation is in place. Live data still needs a configured Supabase project and applied migrations.
+Phase 6 cleaner jobs and offline payments is in place. Live data still needs a configured Supabase project and applied migrations.
 
 Implemented now:
 
@@ -25,13 +25,15 @@ Implemented now:
 - Owner booking queue and booking details with status history
 - Booking approval with cleaner assignment, schedule checks, and double-booking prevention
 - Booking rejection, owner cancellation, and cancellation requests for confirmed bookings
+- Cleaner job list with start and complete actions
+- Offline payment recording, with totals from recorded payments only
 - Lint, type-check, test, and build scripts
 - Environment variable examples with placeholder names only
 
 Not implemented yet:
 
 - A live Supabase project and applied production migrations
-- Cleaner job progress and offline payment workflows
+- Owner dashboard with booking counts and date filters
 
 ## Stack
 

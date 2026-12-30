@@ -18,6 +18,7 @@ import { createFakeVerifier } from "./helpers.js";
  */
 const OWNER = "aaaaaaaa-0000-4000-8000-000000000001";
 const CUSTOMER = "aaaaaaaa-0000-4000-8000-000000000002";
+const CLEANER_USER = "aaaaaaaa-0000-4000-8000-000000000003";
 
 const migrationsDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -142,6 +143,11 @@ describe.skipIf(missingRuntime)("bookings on Postgres", { timeout: 30_000 }, () 
       tokenVerifier: createFakeVerifier({
         owner: { id: OWNER, email: "owner@example.com" },
         customer: { id: CUSTOMER, email: "customer@example.com" },
+        cleaner: {
+          id: CLEANER_USER,
+          email: "cleaner@example.com",
+          emailVerified: true,
+        },
       }),
     });
     const business = await call("post", "/owner/onboarding", {
@@ -162,6 +168,7 @@ describe.skipIf(missingRuntime)("bookings on Postgres", { timeout: 30_000 }, () 
       const cleaner = await call("post", "/owner/cleaners", {
         fullName,
         phone: "+251911000002",
+        email: fullName === "Cleaner One" ? "cleaner@example.com" : undefined,
       });
       const { id } = cleaner.body.cleaner;
       await call("put", `/owner/cleaners/${id}/working-hours`, { hours: allWeek });
@@ -282,6 +289,66 @@ describe.skipIf(missingRuntime)("bookings on Postgres", { timeout: 30_000 }, () 
     );
     expect(row.rows[0].cancelled_by_role).toBe("customer");
     expect(row.rows[0].cancelled_at).toBeInstanceOf(Date);
+  });
+
+  it("runs a job from booking to recorded payment", async () => {
+    const guest = await book("");
+    await approve(guest.id);
+    const other = await book();
+    await approve(other.id, cleaners[1]);
+
+    const { jobs } = (await call("get", "/cleaner/jobs", undefined, "cleaner")).body;
+    expect(jobs.map((job: { id: string }) => job.id)).toEqual([guest.id]);
+    const act = (id: string, action: string) =>
+      call("post", `/cleaner/jobs/${id}/${action}`, undefined, "cleaner");
+    expect((await act(other.id, "start")).status).toBe(404);
+
+    expect(tally(await Promise.all([1, 2].map(() => act(guest.id, "start"))))).toEqual([
+      "200",
+      "INVALID_BOOKING_TRANSITION",
+    ]);
+    expect((await act(guest.id, "complete")).body.job.status).toBe("completed");
+    expect((await call("get", "/owner/summary")).body.paid).toEqual([]);
+
+    const pay = (body: object) =>
+      call("post", `/owner/bookings/${guest.id}/payment`, body);
+    const paid = { status: "paid", amountMinor: 120000, method: "cash" };
+    expect(tally([await pay({ ...paid, amountMinor: 1 })])).toEqual([
+      "PAYMENT_AMOUNT_MISMATCH",
+    ]);
+    expect(tally(await Promise.all([pay(paid), pay(paid)]))).toEqual(["200", "200"]);
+    expect((await call("get", "/owner/summary")).body.paid).toEqual([
+      { currency: "ETB", amountMinor: 120000, count: 1 },
+    ]);
+    const row = await getPool().query(
+      "SELECT recorded_by_user_id, business_id FROM payments",
+    );
+    expect(row.rows).toEqual([{ recorded_by_user_id: OWNER, business_id: businessId }]);
+
+    const undone = await pay({ status: "unpaid" });
+    expect(undone.body.booking.payment).toEqual({
+      status: "unpaid",
+      amountMinor: 120000,
+      currency: "ETB",
+      method: null,
+      paidAt: null,
+    });
+    expect((await call("get", "/owner/summary")).body.paid).toEqual([]);
+    expect(
+      undone.body.history.map(
+        (entry: { changedByRole: string }) => entry.changedByRole,
+      ),
+    ).toEqual(["guest", "owner", "cleaner", "cleaner"]);
+  });
+
+  it("settles a cleaner starting while the owner cancels", async () => {
+    const { id } = await book();
+    await approve(id);
+    const [started, cancelled] = await Promise.all([
+      call("post", `/cleaner/jobs/${id}/start`, undefined, "cleaner"),
+      call("post", `/owner/bookings/${id}/cancel`),
+    ]);
+    expect([started.status, cancelled.status].sort()).toEqual([200, 409]);
   });
 
   it("records guest and owner cancellations and stores a rejection reason", async () => {

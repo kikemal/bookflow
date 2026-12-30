@@ -245,6 +245,49 @@ export const guestCancellationRequestSchema = guestAccessSchema.extend({
   reason: optionalReasonSchema,
 });
 
+export const paymentMethods = ["cash", "bank_transfer", "other"] as const;
+
+export type PaymentMethod = (typeof paymentMethods)[number];
+
+/** `amountMinor` is checked against the booking price. The currency is never accepted. */
+export const paymentRecordSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("paid"),
+    amountMinor: z.number().int().nonnegative(),
+    method: z.enum(paymentMethods),
+    paidAt: z.iso.datetime({ offset: true }).optional(),
+  }),
+  z.object({ status: z.literal("unpaid") }),
+]);
+
+export type BookingPayment = {
+  status: "paid" | "unpaid";
+  amountMinor: number;
+  currency: string;
+  method: PaymentMethod | null;
+  paidAt: string | null;
+};
+
+/** One entry per currency, because a business can change its currency. */
+export type OwnerSummary = {
+  paid: { currency: string; amountMinor: number; count: number }[];
+};
+
+export type CleanerJob = {
+  id: string;
+  status: BookingStatus;
+  businessName: string;
+  timezone: string;
+  serviceName: string;
+  scheduledStartAt: string;
+  scheduledEndAt: string | null;
+  durationMinutes: number;
+  customerName: string;
+  address: string;
+  instructions: string | null;
+  cancellationRequested: boolean;
+};
+
 export type CancellationRequest = {
   status: "pending" | "approved" | "rejected";
   reason: string | null;

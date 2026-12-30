@@ -20,13 +20,13 @@ import {
   secondaryButtonClass,
 } from "../../ui";
 
-type Props = {
+export type BookingActionProps = {
   booking: OwnerBooking;
   onChange: (detail: OwnerBookingDetail, message: string) => void;
 };
 
 /** Posts one booking action and reports the updated booking. */
-function useBookingAction({ booking, onChange }: Props) {
+export function useBookingAction({ booking, onChange }: BookingActionProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -49,7 +49,7 @@ function useBookingAction({ booking, onChange }: Props) {
   return { pending, error, run };
 }
 
-export function BookingActions(props: Props) {
+export function BookingActions(props: BookingActionProps) {
   const { booking } = props;
   if (booking.status === "pending") {
     return (
@@ -78,7 +78,7 @@ export function BookingActions(props: Props) {
   return null;
 }
 
-function ApproveForm(props: Props) {
+function ApproveForm(props: BookingActionProps) {
   const { booking } = props;
   const { data, error: loadError } = useOwnerData<{ cleaners: Cleaner[] }>("/cleaners");
   const [cleanerId, setCleanerId] = useState("");
@@ -183,7 +183,7 @@ function ReasonField({
   );
 }
 
-function CancelForm(props: Props) {
+function CancelForm(props: BookingActionProps) {
   return (
     <ReasonForm
       {...props}
@@ -201,7 +201,7 @@ function ReasonForm({
   confirmLabel,
   message,
   ...props
-}: Props & {
+}: BookingActionProps & {
   action: "reject" | "cancel";
   title: string;
   confirmLabel: string;
@@ -256,7 +256,7 @@ function ReasonForm({
   );
 }
 
-function DecisionForm(props: Props) {
+function DecisionForm(props: BookingActionProps) {
   const [reason, setReason] = useState("");
   const { pending, error, run } = useBookingAction(props);
   const request = props.booking.cancellationRequest;

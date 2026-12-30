@@ -15,7 +15,8 @@ import {
   type OwnerBookingDetail,
 } from "@/lib/owner";
 import { cardClass, ErrorText, Loading, SuccessText } from "../../ui";
-import { BookingActions } from "./booking-actions";
+import { BookingActions, type BookingActionProps } from "./booking-actions";
+import { PaymentForm } from "./payment-form";
 
 function rowsFor(booking: OwnerBooking): [string, string][] {
   const time = (iso: string) => formatBookingTime(iso, booking.timezone);
@@ -43,6 +44,11 @@ export function OwnerBookingPanel({ bookingId }: { bookingId: string }) {
   );
   const [message, setMessage] = useState("");
 
+  const onChange: BookingActionProps["onChange"] = (detail, text) => {
+    setData(detail);
+    setMessage(text);
+  };
+
   // Next.js keeps hidden pages mounted, so clear the message when leaving.
   useEffect(() => () => setMessage(""), []);
 
@@ -65,13 +71,8 @@ export function OwnerBookingPanel({ bookingId }: { bookingId: string }) {
               ))}
             </dl>
           </section>
-          <BookingActions
-            booking={data.booking}
-            onChange={(detail, text) => {
-              setData(detail);
-              setMessage(text);
-            }}
-          />
+          <BookingActions booking={data.booking} onChange={onChange} />
+          <PaymentForm booking={data.booking} onChange={onChange} />
           <History entries={data.history} timezone={data.booking.timezone} />
         </>
       ) : error ? (
