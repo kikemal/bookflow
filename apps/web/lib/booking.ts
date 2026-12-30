@@ -1,0 +1,94 @@
+export type CustomerBooking = {
+  id: string;
+  status: string;
+  canCancel: boolean;
+  businessName: string;
+  timezone: string;
+  serviceName: string;
+  preferredStartAt: string;
+  preferredEndAt: string;
+  priceMinor: number;
+  currency: string;
+  durationMinutes: number;
+  address: string;
+  instructions: string | null;
+  customerName: string;
+  createdAt: string;
+};
+
+function safeZone(timeZone: string) {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    return timeZone;
+  } catch {
+    return "UTC";
+  }
+}
+
+/** Offset in ms between wall-clock time in `timeZone` and UTC at `instant`. */
+function zoneOffset(instant: number, timeZone: string) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })
+      .formatToParts(instant)
+      .map((part) => [part.type, part.value]),
+  );
+  const wall = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour),
+    Number(parts.minute),
+    Number(parts.second),
+  );
+  return wall - Math.floor(instant / 1000) * 1000;
+}
+
+/** Converts a `datetime-local` value read in `timeZone` to a UTC ISO string. */
+export function zonedInputToUtc(value: string, timeZone: string) {
+  const zone = safeZone(timeZone);
+  const wall = Date.parse(`${value}Z`);
+  if (Number.isNaN(wall)) {
+    throw new Error("Choose a valid date and time.");
+  }
+  const firstGuess = wall - zoneOffset(wall, zone);
+  return new Date(wall - zoneOffset(firstGuess, zone)).toISOString();
+}
+
+export function formatBookingTime(iso: string, timeZone: string) {
+  const zone = safeZone(timeZone);
+  const text = new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone,
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(iso));
+  return `${text} (${zone})`;
+}
+
+export function formatMoney(minor: number, currency: string) {
+  const format = new Intl.NumberFormat("en-US", { style: "currency", currency });
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+  return format.format(minor / 10 ** digits);
+}
+
+export function formatStatus(status: string) {
+  const text = status.replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function guestBookingHref(token: string) {
+  // The fragment is never sent to the server, so the token stays out of logs.
+  return `/bookings/guest#token=${encodeURIComponent(token)}`;
+}
+
+export function tokenFromHash(hash: string) {
+  return new URLSearchParams(hash.replace(/^#/, "")).get("token") ?? "";
+}

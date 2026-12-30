@@ -6,14 +6,19 @@ import {
   type TokenVerifier,
 } from "./auth/token-verifier.js";
 import type { AuthRepository } from "./db/auth-repository.js";
+import type { BookingRepository } from "./db/booking-repository.js";
 import type { CatalogRepository } from "./db/catalog-repository.js";
 import { PostgresAuthRepository } from "./db/postgres-auth-repository.js";
+import { PostgresBookingRepository } from "./db/postgres-booking-repository.js";
 import { PostgresCatalogRepository } from "./db/postgres-catalog-repository.js";
 import { authenticate } from "./middleware/authenticate.js";
 import { authorize } from "./middleware/authorize.js";
 import { errorHandler } from "./middleware/error-handler.js";
+import { optionalAuthenticate } from "./middleware/optional-authenticate.js";
+import { rateLimit } from "./middleware/rate-limit.js";
 import { requestId } from "./middleware/request-id.js";
 import { getMe } from "./modules/auth/auth-controller.js";
+import { createBookingController } from "./modules/bookings/booking-controller.js";
 import { createOwnerBusinessController } from "./modules/businesses/owner-business-controller.js";
 import { createPublicBusinessController } from "./modules/businesses/public-business-controller.js";
 import { createOwnerCatalogController } from "./modules/services/owner-service-controller.js";
@@ -23,6 +28,7 @@ export type AppDeps = {
   tokenVerifier?: TokenVerifier;
   authRepository?: AuthRepository;
   catalogRepository?: CatalogRepository;
+  bookingRepository?: BookingRepository;
 };
 
 export function createApp(deps: AppDeps = {}) {
@@ -31,10 +37,18 @@ export function createApp(deps: AppDeps = {}) {
   const tokenVerifier = deps.tokenVerifier ?? createSupabaseTokenVerifier();
   const authRepository = deps.authRepository ?? new PostgresAuthRepository();
   const catalogRepository = deps.catalogRepository ?? new PostgresCatalogRepository();
+  const bookingRepository = deps.bookingRepository ?? new PostgresBookingRepository();
   const ownerBusiness = createOwnerBusinessController(authRepository);
   const publicBusiness = createPublicBusinessController(catalogRepository);
   const ownerCatalog = createOwnerCatalogController(authRepository, catalogRepository);
+  const bookingController = createBookingController(
+    catalogRepository,
+    bookingRepository,
+  );
   const requireAuth = authenticate(tokenVerifier, authRepository);
+  const maybeAuth = optionalAuthenticate(tokenVerifier, authRepository);
+  const createBookingLimit = rateLimit(20, 15 * 60 * 1000);
+  const guestAccessLimit = rateLimit(30, 15 * 60 * 1000);
 
   app.disable("x-powered-by");
   app.use(requestId);
@@ -54,6 +68,37 @@ export function createApp(deps: AppDeps = {}) {
   app.get(
     "/api/v1/businesses/:slug/services",
     asyncHandler(publicBusiness.listServices),
+  );
+  app.post(
+    "/api/v1/bookings",
+    createBookingLimit,
+    maybeAuth,
+    asyncHandler(bookingController.create),
+  );
+  app.post(
+    "/api/v1/guest-bookings/access",
+    guestAccessLimit,
+    asyncHandler(bookingController.accessGuest),
+  );
+  app.post(
+    "/api/v1/guest-bookings/cancel",
+    guestAccessLimit,
+    asyncHandler(bookingController.cancelGuest),
+  );
+  app.get(
+    "/api/v1/customer/bookings",
+    requireAuth,
+    asyncHandler(bookingController.listMine),
+  );
+  app.get(
+    "/api/v1/customer/bookings/:bookingId",
+    requireAuth,
+    asyncHandler(bookingController.getMine),
+  );
+  app.post(
+    "/api/v1/customer/bookings/:bookingId/cancel",
+    requireAuth,
+    asyncHandler(bookingController.cancelMine),
   );
 
   app.get("/api/v1/me", requireAuth, getMe);

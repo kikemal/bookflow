@@ -44,15 +44,15 @@ Build incrementally. Do not generate the whole application in one Cursor request
 
 ## Phase 3 — Customer booking flow
 
-- [ ] Customer booking form.
-- [ ] Guest booking creation.
-- [ ] Optional signed-in customer association.
-- [ ] Store immutable service/price/duration snapshots.
-- [ ] Generate secure guest access token; store only token hash.
-- [ ] Customer booking list/detail for authenticated customers.
-- [ ] Guest booking access flow.
-- [ ] Pending booking cancellation.
-- [ ] Add validation and API integration tests.
+- [x] Customer booking form.
+- [x] Guest booking creation.
+- [x] Optional signed-in customer association.
+- [x] Store immutable service/price/duration snapshots.
+- [x] Generate secure guest access token; store only token hash.
+- [x] Customer booking list/detail for authenticated customers.
+- [x] Guest booking access flow.
+- [x] Pending booking cancellation.
+- [x] Add validation and API integration tests.
 
 **Exit:** customer can submit a pending booking and securely view permitted booking details.
 

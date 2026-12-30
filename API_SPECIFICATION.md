@@ -32,6 +32,7 @@ Do not expose stack traces, SQL errors, tokens, or secrets.
 | GET | `/businesses/:slug/services` | Active services for a business |
 | POST | `/bookings` | Create guest or signed-in customer booking |
 | POST | `/guest-bookings/access` | Exchange guest access token for limited booking access |
+| POST | `/guest-bookings/cancel` | Cancel the pending booking linked to a guest access token |
 
 ### Create booking — `POST /bookings`
 
@@ -77,6 +78,18 @@ Response `201`:
 ```
 The example currency is illustrative only; actual currency is configured per business. Do not expose the raw guest token in logs.
 
+Contract details:
+- `preferredStartAt` must be ISO 8601 with `Z` or an explicit offset, between 2 hours and 60 days ahead. Out-of-range values return `422 BOOKING_WINDOW_INVALID`.
+- Invalid bodies return `422 VALIDATION_ERROR` with `details: [{ path, message }]`.
+- Omit `Authorization` for a guest booking. An invalid header returns `401`.
+- An inactive service, or one from another business, returns `404 SERVICE_NOT_BOOKABLE`.
+- Every customer-facing `booking` also includes `canCancel`, `businessName`, `timezone`, `preferredEndAt`, `durationMinutes`, `address`, `instructions`, `customerName`, and `createdAt`.
+- `POST /bookings` allows 20 requests and the guest routes share 30 requests per IP per 15 minutes. Exceeding this returns `429 RATE_LIMITED`.
+
+### Guest access — `POST /guest-bookings/access` and `POST /guest-bookings/cancel`
+
+Both accept `{ "token": "..." }` and return `200 { "booking": { ... } }`. Unknown, expired, or revoked tokens return `404 BOOKING_NOT_FOUND`. Tokens expire 30 days after creation. The web app passes the token in the URL fragment (`/bookings/guest#token=...`) so it is not sent to the web server.
+
 ## 3. Customer routes
 
 Require customer authentication unless explicitly using guest-token access.
@@ -93,6 +106,8 @@ Customer cancellation rules:
 - Confirmed booking: create cancellation request; do not immediately change booking status.
 - Completed/rejected/cancelled booking: cancellation is not allowed.
 - Confirm ownership on every request.
+- Responses are `{ "bookings": [...] }` for the list and `{ "booking": { ... } }` otherwise. A user with no bookings gets an empty list.
+- Another customer's booking returns `404 BOOKING_NOT_FOUND`. A malformed id returns `400`. Direct cancellation of a non-pending booking returns `409 BOOKING_NOT_CANCELLABLE`.
 
 ## 4. Owner routes
 

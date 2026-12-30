@@ -5,10 +5,21 @@ import type {
 } from "@bookflow/shared";
 import { AppError } from "../errors.js";
 import type { CatalogRepository, ServiceRecord } from "./catalog-repository.js";
+import type {
+  BookingRecord,
+  BookingRepository,
+  CreateBookingRecordInput,
+  GuestAccessRecord,
+} from "./booking-repository.js";
 import { MemoryAuthRepository } from "./memory-auth-repository.js";
 
-export class MemoryStore extends MemoryAuthRepository implements CatalogRepository {
+export class MemoryStore
+  extends MemoryAuthRepository
+  implements CatalogRepository, BookingRepository
+{
   services: ServiceRecord[] = [];
+  bookings: BookingRecord[] = [];
+  guestAccess: GuestAccessRecord[] = [];
 
   async listActiveBusinesses() {
     return this.businesses.filter((business) => business.isActive);
@@ -106,5 +117,88 @@ export class MemoryStore extends MemoryAuthRepository implements CatalogReposito
     }
     service.isActive = false;
     return service;
+  }
+
+  async createBooking(input: CreateBookingRecordInput) {
+    const business = this.businesses.find((item) => item.id === input.businessId);
+    if (!business) {
+      throw new Error("Unknown business");
+    }
+
+    let customer = input.authUserId
+      ? this.customers.find((item) => item.authUserId === input.authUserId)
+      : undefined;
+    if (!customer) {
+      customer = { id: crypto.randomUUID(), authUserId: input.authUserId };
+      this.customers.push(customer);
+    }
+
+    const booking: BookingRecord = {
+      id: crypto.randomUUID(),
+      businessId: input.businessId,
+      businessName: business.name,
+      businessTimezone: business.timezone,
+      serviceId: input.serviceId,
+      customerId: customer.id,
+      status: "pending",
+      requestedStartAt: input.requestedStartAt,
+      serviceNameSnapshot: input.serviceNameSnapshot,
+      priceMinorSnapshot: input.priceMinorSnapshot,
+      currencySnapshot: input.currencySnapshot,
+      durationMinutesSnapshot: input.durationMinutesSnapshot,
+      addressSnapshot: input.addressSnapshot,
+      instructions: input.instructions,
+      customerNameSnapshot: input.customerNameSnapshot,
+      customerPhoneSnapshot: input.customerPhoneSnapshot,
+      customerEmailSnapshot: input.customerEmailSnapshot,
+      createdAt: new Date().toISOString(),
+    };
+    this.bookings.push(booking);
+    if (input.guestAccess) {
+      this.guestAccess.push({
+        bookingId: booking.id,
+        ...input.guestAccess,
+        revokedAt: null,
+      });
+    }
+    return booking;
+  }
+
+  async findGuestAccessByHash(tokenHash: string) {
+    return this.guestAccess.find((item) => item.tokenHash === tokenHash) ?? null;
+  }
+
+  async findBookingById(bookingId: string) {
+    return this.bookings.find((booking) => booking.id === bookingId) ?? null;
+  }
+
+  async findBookingForCustomer(bookingId: string, customerId: string) {
+    return (
+      this.bookings.find(
+        (booking) => booking.id === bookingId && booking.customerId === customerId,
+      ) ?? null
+    );
+  }
+
+  async listBookingsByCustomerId(customerId: string) {
+    return this.bookings
+      .filter((booking) => booking.customerId === customerId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async cancelPendingBooking(input: {
+    bookingId: string;
+    customerId: string;
+    changedByUserId: string | null;
+    changedByRole: string;
+  }) {
+    const booking = this.bookings.find(
+      (item) => item.id === input.bookingId && item.customerId === input.customerId,
+    );
+    if (!booking || booking.status !== "pending") {
+      return null;
+    }
+    booking.status = "cancelled";
+    return booking;
   }
 }

@@ -21,3 +21,12 @@ export function createBrowserSupabaseClient(): SupabaseClient | null {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string,
   );
 }
+
+export async function getAccessToken() {
+  const supabase = createBrowserSupabaseClient();
+  if (!supabase) {
+    return null;
+  }
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
+}

@@ -1,6 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { apiRequest, errorMessage, getApiUrl } from "@/lib/api";
+import { formatBookingTime, formatStatus, type CustomerBooking } from "@/lib/booking";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
 type MeResponse = {
@@ -16,6 +19,8 @@ type MeResponse = {
 export function AccountPanel() {
   const [status, setStatus] = useState("Loading account...");
   const [me, setMe] = useState<MeResponse | null>(null);
+  const [bookings, setBookings] = useState<CustomerBooking[] | null>(null);
+  const [bookingsError, setBookingsError] = useState("");
 
   useEffect(() => {
     async function load() {
@@ -32,8 +37,7 @@ export function AccountPanel() {
         return;
       }
 
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-      const response = await fetch(`${apiUrl}/api/v1/me`, {
+      const response = await fetch(`${getApiUrl()}/api/v1/me`, {
         headers: { Authorization: `Bearer ${token}` },
       });
 
@@ -44,9 +48,19 @@ export function AccountPanel() {
 
       setMe((await response.json()) as MeResponse);
       setStatus("Signed in.");
+
+      try {
+        const result = await apiRequest<{ bookings: CustomerBooking[] }>(
+          "/api/v1/customer/bookings",
+          { token },
+        );
+        setBookings(result.bookings);
+      } catch (caught) {
+        setBookingsError(`Your bookings could not be loaded. ${errorMessage(caught)}`);
+      }
     }
 
-    void load();
+    load().catch(() => setStatus("The API could not resolve this account."));
   }, []);
 
   return (
@@ -67,6 +81,45 @@ export function AccountPanel() {
             <dd>{me.membership.businessId ?? "None"}</dd>
           </div>
         </dl>
+      ) : null}
+      {me ? (
+        <div>
+          <h2 className="font-medium text-zinc-950 dark:text-zinc-50">Your bookings</h2>
+          {bookingsError ? (
+            <p className="mt-2 text-red-700 dark:text-red-400" role="alert">
+              {bookingsError}
+            </p>
+          ) : !bookings ? (
+            <p className="mt-2" role="status">
+              Loading bookings...
+            </p>
+          ) : bookings.length ? (
+            <ul className="mt-2 space-y-2">
+              {bookings.map((booking) => (
+                <li key={booking.id}>
+                  <Link
+                    className="block rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900"
+                    href={`/bookings/${booking.id}`}
+                  >
+                    <span className="font-medium underline">{booking.serviceName}</span>{" "}
+                    · {formatStatus(booking.status)}
+                    <span className="mt-1 block">
+                      {booking.businessName} ·{" "}
+                      {formatBookingTime(booking.preferredStartAt, booking.timezone)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2">
+              No bookings yet.{" "}
+              <Link className="underline" href="/businesses">
+                Browse businesses
+              </Link>
+            </p>
+          )}
+        </div>
       ) : null}
     </div>
   );

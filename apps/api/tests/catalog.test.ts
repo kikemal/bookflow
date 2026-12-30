@@ -18,6 +18,7 @@ function createTestApp() {
       tokenVerifier: createFakeVerifier(tokens),
       authRepository: repository,
       catalogRepository: repository,
+      bookingRepository: repository,
     }),
   };
 }

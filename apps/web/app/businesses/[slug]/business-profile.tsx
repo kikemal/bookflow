@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
+import { formatMoney } from "@/lib/booking";
+import { BookingForm } from "./booking-form";
 
 type Business = {
   name: string;
@@ -81,12 +83,19 @@ export function BusinessProfile({ slug }: { slug: string }) {
               {service.description ?? "No description yet."}
             </p>
             <p className="mt-2 text-sm text-zinc-700 dark:text-zinc-300">
-              {service.priceMinor} {service.currency} minor units ·{" "}
+              {formatMoney(service.priceMinor, service.currency)} ·{" "}
               {service.durationMinutes} minutes
             </p>
           </li>
         ))}
       </ul>
+      {business ? (
+        <BookingForm
+          businessSlug={slug}
+          timezone={business.timezone}
+          services={services}
+        />
+      ) : null}
     </div>
   );
 }

@@ -4,7 +4,7 @@ BookFlow is a portfolio MVP for a multi-tenant booking and operations platform f
 
 ## Current status
 
-Phase 2 catalog APIs and pages are in place. Live data still needs a configured Supabase project and applied migrations.
+Phase 3 customer booking APIs and pages are in place. Live data still needs a configured Supabase project and applied migrations.
 
 Implemented now:
 
@@ -16,14 +16,18 @@ Implemented now:
 - Sign-in and account pages
 - Public business and active-service browsing
 - Owner business profile update and service management
+- Guest and signed-in customer booking requests with service snapshots
+- Expiring, hashed guest access tokens
+- Customer booking list, booking details, and pending cancellation
 - Lint, type-check, test, and build scripts
 - Environment variable examples with placeholder names only
 
 Not implemented yet:
 
 - A live Supabase project and applied production migrations
-- Customer booking, guest access, and cancellation flows
-- Cleaner assignment, scheduling, and payment workflows
+- Cleaner management, availability, and the owner booking queue
+- Owner approval, cleaner assignment, and confirmed-booking cancellation requests
+- Cleaner job progress and offline payment workflows
 
 ## Stack
 
@@ -117,7 +121,7 @@ API:
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `DATABASE_URL`
-- `GUEST_TOKEN_PEPPER`
+- `GUEST_TOKEN_PEPPER` (at least 32 random characters when `NODE_ENV=production`; changing it invalidates existing guest tokens)
 
 Never put `SUPABASE_SERVICE_ROLE_KEY` in frontend environment files.
 
